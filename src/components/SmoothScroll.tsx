@@ -10,6 +10,9 @@ import { gsap, ScrollTrigger } from "@/lib/gsap";
  */
 export default function SmoothScroll() {
   useEffect(() => {
+    // reloads start at the top; only an explicit #anchor may land further down
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    if (!location.hash) window.scrollTo(0, 0);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
       const refresh = () => ScrollTrigger.refresh();
@@ -25,7 +28,7 @@ export default function SmoothScroll() {
       duration: 1.05,
       lerp: 0.11,
       wheelMultiplier: 1,
-      touchMultiplier: 1.6,
+      touchMultiplier: touch ? 1 : 1.6,
       syncTouch: touch,
       syncTouchLerp: 0.085,
       touchInertiaExponent: 1.7,
@@ -34,7 +37,11 @@ export default function SmoothScroll() {
     lenis.on("scroll", ScrollTrigger.update);
 
     // the age gate holds the page still until it is answered
-    const onAge = () => lenis.start();
+    const onAge = () => {
+      lenis.start();
+      // the scrollbar comes back with the page: pins need the new width
+      requestAnimationFrame(() => ScrollTrigger.refresh());
+    };
     if (document.documentElement.dataset.age !== "ok") lenis.stop();
     window.addEventListener("tres:age-ok", onAge);
 

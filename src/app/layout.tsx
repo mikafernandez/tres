@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
-import Script from "next/script";
 import "./globals.css";
 import SmoothScroll from "@/components/SmoothScroll";
 import { RuntimeProvider } from "@/components/three/runtime";
@@ -42,11 +41,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="de" className={`${archivo.variable} antialiased`} suppressHydrationWarning>
+      <head>
+        {/* a plain inline script runs while the HTML is parsed, before the first paint:
+            next/script "beforeInteractive" would only run right before hydration */}
+        <script dangerouslySetInnerHTML={{ __html: ageScript }} />
+      </head>
       <body className="min-h-full bg-night text-salt">
-        {/* marks returning visitors before the first paint, so the age gate never flashes */}
-        <Script id="age-check" strategy="beforeInteractive">
-          {ageScript}
-        </Script>
         <RuntimeProvider>
           <AgeProvider>
           <SmoothScroll />

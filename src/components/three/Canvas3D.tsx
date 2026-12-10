@@ -35,7 +35,7 @@ export default function Canvas3D() {
       style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 20 }}
       frameloop="never"
       dpr={quality === "high" ? [1, 1.75] : [1, 1.25]}
-      // MSAA is the single biggest fill cost on phone GPUs; the low tier goes without
+      // MSAA is a big fill cost on phone GPUs; phones start without it (fixed at context creation)
       gl={{ alpha: true, antialias: quality === "high", localClippingEnabled: true, powerPreference: "high-performance" }}
       eventSource={typeof document !== "undefined" ? document.body : undefined}
       eventPrefix="client"

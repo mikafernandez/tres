@@ -73,41 +73,46 @@ export default function Film() {
       const spread = Math.min(150, window.innerWidth * 0.26);
       gsap.set(icons, { xPercent: -50, yPercent: -50, x: (i: number) => (i - 1) * spread });
 
-      /* Clips loop on their own where the browser lets them. If play() is refused
-         (iOS low-power mode, data saver) or the clip does not advance, the clips
-         follow the scroll instead: seeking is allowed even where playback is not. */
+      /* Clips loop on their own where the browser lets them. Only an explicit refusal
+         (NotAllowedError: iOS low-power mode, data saver) switches them to follow the
+         scroll instead, since seeking is allowed where playback is not. An AbortError
+         from a quick scroll or a buffering clip is not a refusal. */
       let mode: "play" | "scrub" = "play";
       let active = -1;
-      let last = 0;
-      const toScrub = () => {
-        if (mode === "scrub") return;
-        mode = "scrub";
-        el.dataset.videoMode = "scrub";
-        videos.forEach((v) => v.pause());
-        scrub(last);
-      };
-      const play = (i: number) => {
-        if (i === active) return;
-        active = i;
-        if (mode === "scrub") return;
-        videos.forEach((v, j) => {
-          if (j !== i) return v.pause();
-          const start = v.currentTime;
-          v.play()
-            .then(() => {
-              window.setTimeout(() => {
-                if (active === j && mode === "play" && (v.paused || v.currentTime === start)) toScrub();
-              }, 1200);
-            })
-            .catch(toScrub);
-        });
-      };
+      let last = 0; // timeline progress, i.e. what is on screen
       const scrub = (progress: number) => {
         if (mode !== "scrub" || active < 0) return;
         const v = videos[active];
         if (!v || !v.duration || v.seeking) return;
         const target = sceneLocal(active, progress * FILM_TOTAL) * (v.duration - 0.05);
         if (Math.abs(v.currentTime - target) > 1 / 30) v.currentTime = target;
+      };
+      const toScrub = () => {
+        if (mode === "scrub") return;
+        mode = "scrub";
+        el.dataset.videoMode = "scrub";
+        videos.forEach((v) => {
+          v.pause();
+          if (!v.duration) v.load(); // low-power mode may not have fetched metadata yet
+        });
+        scrub(last);
+      };
+      // a seek that was skipped while another was running catches up here
+      const catchUp = () => scrub(last);
+      videos.forEach((v) => {
+        v.addEventListener("seeked", catchUp);
+        v.addEventListener("loadedmetadata", catchUp);
+      });
+      const play = (i: number) => {
+        if (i === active) return;
+        active = i;
+        if (mode === "scrub") return;
+        videos.forEach((v, j) => {
+          if (j !== i) return v.pause();
+          v.play().catch((e: DOMException) => {
+            if (e?.name === "NotAllowedError" && active === j) toScrub();
+          });
+        });
       };
       const update = (progress: number) => {
         last = progress;
@@ -117,15 +122,16 @@ export default function Film() {
 
       const tl = gsap.timeline({
         defaults: { ease: "none" },
+        // the timeline lags the scroll by `scrub: 1`; clips follow what is on screen
+        onUpdate: () => update(tl.progress()),
         scrollTrigger: {
           trigger: el,
           start: "top top",
           end: "+=420%",
           pin: "[data-stage]",
           scrub: 1,
-          onUpdate: (self) => update(self.progress),
           onToggle: (self) => {
-            if (self.isActive) update(self.progress);
+            if (self.isActive) update(tl.progress());
             else {
               active = -1;
               videos.forEach((v) => v.pause());
@@ -154,6 +160,12 @@ export default function Film() {
         .to({}, { duration: 0.8 });
       if (process.env.NODE_ENV !== "production" && Math.abs(tl.duration() - FILM_TOTAL) > 0.01)
         console.warn("[film] timeline length changed; update FILM_TOTAL", tl.duration());
+      // gsap.context runs a returned function on revert
+      return () =>
+        videos.forEach((v) => {
+          v.removeEventListener("seeked", catchUp);
+          v.removeEventListener("loadedmetadata", catchUp);
+        });
     }, el);
 
     // late-loading media must not shift the pin

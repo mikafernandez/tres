@@ -10,7 +10,9 @@ const AgeCtx = createContext(false);
 export const useAgeConfirmed = () => useContext(AgeCtx);
 
 /** Runs before the first paint (see layout.tsx), so returning visitors never see the gate flash. */
-export const ageScript = `try{if(localStorage.getItem("${KEY}")==="18")document.documentElement.dataset.age="ok"}catch(e){}`;
+export const ageScript = `try{if(localStorage.getItem("${KEY}")==="18")document.documentElement.dataset.age="ok"}catch(e){}` +
+  // a reload starts at the opener, not wherever the visitor had scrolled to
+  `try{history.scrollRestoration="manual"}catch(e){}`;
 
 export function AgeProvider({ children }: { children: React.ReactNode }) {
   const [ok, setOk] = useState(false);
@@ -18,6 +20,7 @@ export function AgeProvider({ children }: { children: React.ReactNode }) {
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
   const yes = useRef<HTMLButtonElement>(null);
+  const behind = useRef<Element[]>([]);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -28,22 +31,27 @@ export function AgeProvider({ children }: { children: React.ReactNode }) {
     }
     /* eslint-enable react-hooks/set-state-in-effect */
     // everything behind the dialog is out of reach for keyboard and screen readers
-    const behind = [...document.body.children].filter((el) => !el.hasAttribute("data-age-gate"));
-    behind.forEach((el) => el.setAttribute("inert", ""));
+    const els = [...document.body.children].filter((el) => !el.hasAttribute("data-age-gate") && !el.hasAttribute("inert"));
+    els.forEach((el) => el.setAttribute("inert", ""));
+    behind.current = els;
     yes.current?.focus();
-    return () => behind.forEach((el) => el.removeAttribute("inert"));
+    return () => els.forEach((el) => el.removeAttribute("inert"));
   }, []);
 
   const confirm = () => {
     try {
       localStorage.setItem(KEY, "18");
     } catch {}
-    document.documentElement.dataset.age = "ok";
-    document.querySelectorAll("[inert]").forEach((el) => el.removeAttribute("inert"));
+    behind.current.forEach((el) => el.removeAttribute("inert"));
     window.dispatchEvent(new Event("tres:age-ok"));
     setOk(true);
     setLeaving(true);
-    window.setTimeout(() => setGone(true), 450);
+    document.getElementById("inhalt")?.focus({ preventScroll: true });
+    // the CSS hides the gate on data-age="ok"; set it only once the fade is over
+    window.setTimeout(() => {
+      document.documentElement.dataset.age = "ok";
+      setGone(true);
+    }, 450);
   };
 
   return (
@@ -56,11 +64,12 @@ export function AgeProvider({ children }: { children: React.ReactNode }) {
           aria-modal="true"
           aria-labelledby="age-title"
           aria-describedby="age-body"
-          className={`age-gate fixed inset-0 z-[100] grid place-items-center bg-night px-6 transition-opacity duration-[450ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+          data-lenis-prevent
+          className={`age-gate fixed inset-0 z-[100] flex overflow-y-auto bg-night px-6 py-10 transition-opacity duration-[450ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
             leaving ? "pointer-events-none opacity-0" : "opacity-100"
           }`}
         >
-          <div className="relative flex max-w-[34rem] flex-col items-center text-center">
+          <div className="relative m-auto flex max-w-[34rem] flex-col items-center text-center">
             <p aria-hidden className="t-display text-[clamp(4.5rem,18vw,10rem)] leading-none text-salt">
               {brand.wordmark}
             </p>
@@ -79,6 +88,9 @@ export function AgeProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <p className="mt-6 max-w-[26rem] text-[0.88rem] leading-relaxed text-salt-3">{ageGate.fine}</p>
+            <noscript>
+              <p className="mt-4 text-[0.95rem] text-tequila-lt">Bitte aktiviere JavaScript, um die Seite zu sehen.</p>
+            </noscript>
           </div>
         </div>
       )}

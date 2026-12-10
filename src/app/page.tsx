@@ -13,7 +13,7 @@ export default function Home() {
   return (
     <>
       <Nav />
-      <main id="inhalt">
+      <main id="inhalt" tabIndex={-1}>
         <Hero />
         <Film />
         <Anatomy />
