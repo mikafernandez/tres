@@ -16,61 +16,36 @@ npm run renders  # zeigt, welche Bilder liegen und welche fehlen
 
 | Abschnitt | Inhalt |
 |---|---|
-| Hero | Die Flasche lässt sich mit Maus, Finger oder Pfeiltasten drehen. Bezugslinien auf die drei Kammern. |
-| Der Stand der Dinge | Drei Behältnisse werden eines, maßstäblich gegenübergestellt. |
-| Aufbau | Gepinnte Sektion: beim Scrollen dreht sich die Einheit einmal um sich selbst, fünf Bauteile treten nacheinander hervor. |
-| Der Deckel | Längsschnitt zum Aufklappen. Die Klappe schwenkt 135 Grad, die vier Austrittsöffnungen werden frei. Stückliste mit Hervorhebung. |
-| Der Boden | Schnitt durch den Bodeneinzug. Die Siegelfolie lässt sich abziehen. |
-| Datenblatt, Ablauf, Sorten, Schutzrecht, Rückfragen, Liste | Text und Zahlen aus der Anmeldung. |
-
-Am linken Blattrand läuft eine Maßlinie mit: sie zeigt den Fortschritt und
-trägt an jeder Teilung die Bezugsziffer des Bauteils, um das es im
-jeweiligen Abschnitt geht. Die Teilungen sind anklickbar.
+| Hero | Echtzeit-3D-Flasche (WebGL), die das Wort TRES dahinter bricht. Ziehen oder Pfeiltasten drehen sie. |
+| Film | Gepinnte Sequenz aus drei Situationen (Späti, Club, Festival) mit KI-Clips, Wischblenden und Timecodes; Finale „Drei Dinge. Eine Flasche.“ |
+| Aufbau | Explosionsansicht beim Scrollen: Klappe, Salzkammer, Trennwand, Tequila, Limettenkammer, Folie. |
+| Ritual | Salzen, Trinken, Limette: Die 3D-Flasche spielt jeden Schritt vor (Salz rieselt, Deckel ab, Folie ab). |
+| Sorten | Umschalter mit eigener Farbwelt pro Sorte. |
+| Business | Heller Block für Partner und Investoren, aufklappbar alle Daten und das Schutzrecht. |
+| Rückfragen, Liste | FAQ, Warteliste und Kontakt für Partner. |
 
 ## Aufbau des Projekts
 
 ```
 src/
-  app/
-    layout.tsx              Schriften, Metadaten
-    page.tsx                Reihenfolge der Abschnitte
-    globals.css             Farben, Schriftstufen, Zeichenhilfen
-    api/waitlist/route.ts   Warteliste  ← vor dem Livegang anpassen
-  content/
-    product.ts              ALLE Texte und Zahlen an einer Stelle
-  components/               ein Bauteil je Abschnitt
-  lib/
-    bottle.ts               zeichnet die Flasche, wenn kein Foto da ist
-    frames.ts               Namensschema der Bildsequenz
-    useSpinCanvas.ts        verbindet Canvas, Bilder und Drehwinkel
-    assets.ts               liest public/renders/ beim Serverstart
+  app/                      Layout, Seite, Tokens (globals.css), /api/waitlist
+  content/product.ts        ALLE Texte und Zahlen an einer Stelle
+  components/
+    sections/               ein Bauteil je Abschnitt
+    three/                  3D: Geometrie aus den Patentmaßen, Flasche, Licht,
+                            gemeinsamer Canvas (runtime, Canvas3D, Stage3D)
+    BottleStage.tsx         2D-Flasche als Platzhalter und Fallback ohne WebGL
+public/scenes/              Szenenbilder (WebP) und Clips (MP4)
+docs/superpowers/           Design und Umsetzungsplan
 ```
 
-**Texte ändern:** nur `src/content/product.ts`. Dort steht auch, aus welchem
-Absatz der Anmeldung jede Zahl stammt.
+**Texte ändern:** nur `src/content/product.ts`.
 
-**Namen ändern:** `brand.name` und `brand.wordmark` in derselben Datei. Der
-Schriftzug auf dem gezeichneten Etikett zieht automatisch nach.
+**Tests:** `npm test` prüft Füllstand-Mathematik und Kammervolumen (Limette ≈ 5 ml, Innenraum ≈ 26 ml).
 
-## Bilder
+## Bilder und Clips
 
-Die Seite funktioniert ohne ein einziges Foto — sie zeichnet die
-Verpackungseinheit maßstäblich nach den Angaben der Anmeldung. Sobald
-Renderings in `public/renders/` liegen, werden die benutzt.
-
-Was genau gebraucht wird, mit Maßen, Winkeln, Farben und Dateinamen:
-**[BILDER.md](./BILDER.md)**.
-
-Kurzfassung:
-
-- `public/renders/spin/spin_0001.webp` … `spin_0036.webp` — 36 Bilder, alle
-  10 Grad, transparenter Hintergrund, identische Kamera
-- `public/renders/ritual-01.webp` … `-03.webp` — die drei Abgabeschritte
-- `public/renders/edition-{blanco,chili,sangrita,cristal}.webp`
-- `public/renders/og.webp` — optional, für das Teilen in sozialen Netzen
-
-Nach dem Einlegen den Dev-Server neu starten; das Verzeichnis wird beim
-Serverstart gelesen.
+Die Szenenbilder sind mit Seedream 5 Pro erzeugt, die Clips mit Runway Gen-4 Turbo aus diesen Bildern (ElevenLabs-Flow „TRES – Szenenbilder“). Neue Clips: gleiche Dateinamen in `public/scenes/` ablegen (MP4, H.264, stumm).
 
 ## Vor dem Livegang
 
@@ -91,14 +66,8 @@ Serverstart gelesen.
 
 ## Technik
 
-Next.js 16 (App Router, Turbopack) · React 19 · Tailwind CSS v4 ·
-GSAP 3.15 mit ScrollTrigger · Lenis für das Scrollen.
+Next.js 16 (App Router, Turbopack) · React 19 · Tailwind CSS v4 · GSAP 3.15 mit ScrollTrigger und SplitText · Lenis · three.js 0.187 · React Three Fiber 9 · drei 10.
 
-Die Flasche wird in ein Canvas gezeichnet, nicht als 3D-Szene gerechnet:
-Kontur, Riffelung, Etikett und die vier Öffnungen in der Deckfläche folgen
-den Maßen aus der Anmeldung und drehen sich mit dem Winkel. Das hält die
-Seite leicht und macht sie unabhängig davon, ob Bilder vorliegen.
+Ein einziger, transparenter WebGL-Canvas liegt über der Seite und zeichnet über drei `View`s die Flasche in jede 3D-Sektion. Er läuft im selben `gsap.ticker` wie Lenis, damit Scroll-Position und 3D-Ausschnitt nie auseinanderlaufen. Eine Flasche wird nur gemountet, wenn ihre Sektion in der Nähe des Bildschirms ist. Auf Touch-Geräten und bei schwacher GPU schaltet die Seite auf ein günstigeres Glas-Material.
 
-`prefers-reduced-motion` wird beachtet: Lenis bleibt dann aus, die gepinnte
-Sektion zeigt alle fünf Erläuterungen untereinander, und die Zeichnungen
-schalten ohne Übergang um.
+`prefers-reduced-motion`: kein Lenis, keine gepinnten Sequenzen, der Film zeigt drei Standbilder untereinander, die Explosionsansicht steht im Endzustand.
