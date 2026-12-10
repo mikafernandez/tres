@@ -13,11 +13,14 @@ export type Letter = {
   cut: THREE.Mesh | null;
   /** after the cut: the same footage on a letter-sized plane, masked exactly by the glyph */
   fill: THREE.Mesh | null;
+  /** crisp white contour on the glyph's edge */
+  outline: THREE.Mesh | null;
 };
 
 type Glyph = {
   ch: string;
   white: THREE.CanvasTexture;
+  outline: THREE.CanvasTexture | null;
   field: THREE.DataTexture | null;
   photo: THREE.Texture | null;
   photoAspect: number;
@@ -178,6 +181,22 @@ export default function WordmarkLetters({
         wx.fillStyle = color;
         wx.fillText(ch, 4, CH * 0.86);
 
+        // the contour: a solid stroke on the glyph's edge, half inside, half outside
+        let outline: THREE.CanvasTexture | null = null;
+        if (pic) {
+          const oc = document.createElement("canvas");
+          oc.width = cw;
+          oc.height = CH;
+          const ox = oc.getContext("2d")!;
+          setFont(ox);
+          ox.textBaseline = "alphabetic";
+          ox.lineJoin = "miter";
+          ox.lineWidth = 7;
+          ox.strokeStyle = color;
+          ox.strokeText(ch, 4, CH * 0.86);
+          outline = canvasTexture(oc);
+        }
+
         const tileH = Math.round(facetHeight / scale);
         // letter centre inside the facet canvas (canvas y runs down; the facet centre sits facetY below the letters)
         const letterMid = tileH / 2 + facetY / scale;
@@ -224,6 +243,7 @@ export default function WordmarkLetters({
         return {
           ch,
           white: canvasTexture(wc),
+          outline,
           field,
           photo,
           photoAspect: pic ? pic.naturalWidth / pic.naturalHeight : 1,
@@ -255,6 +275,7 @@ export default function WordmarkLetters({
     () => () =>
       glyphs.forEach((g) => {
         g.white.dispose();
+        g.outline?.dispose();
         g.field?.dispose();
         g.photo?.dispose();
       }),
@@ -323,7 +344,7 @@ export default function WordmarkLetters({
 
   // one slot per letter, filled by the ref callbacks below
   const letters = useMemo<Letter[]>(
-    () => glyphs.map(() => ({ group: null!, white: null!, cut: null, fill: null })),
+    () => glyphs.map(() => ({ group: null!, white: null!, cut: null, fill: null, outline: null })),
     [glyphs],
   );
 
@@ -427,6 +448,17 @@ export default function WordmarkLetters({
               <planeGeometry args={[g.w, g.h]} />
               <meshBasicMaterial map={g.white} transparent depthWrite={false} toneMapped={false} opacity={0} />
             </mesh>
+            {g.outline && (
+              <mesh
+                ref={(m) => {
+                  slot.outline = m;
+                }}
+                position={[0, 0, 0.006]}
+              >
+                <planeGeometry args={[g.w, g.h]} />
+                <meshBasicMaterial map={g.outline} transparent depthWrite={false} toneMapped={false} opacity={0} />
+              </mesh>
+            )}
           </group>
         );
       })}

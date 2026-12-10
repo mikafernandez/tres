@@ -76,8 +76,8 @@ function HeroScene({
 
 
     // phones: the word stands above the bottle in the opener, so the bottle never hides it
-    const landY = (wide ? 0.45 : -1.05) * (1 - t) + ty * t;
-    const sc = THREE.MathUtils.lerp(wide ? 0.94 : 0.66, wide ? 0.92 : 0.5, t);
+    const landY = (wide ? 0.45 : -0.8) * (1 - t) + ty * t;
+    const sc = THREE.MathUtils.lerp(wide ? 0.94 : 0.58, wide ? 0.92 : 0.5, t);
     if (rig.current) {
       rig.current.position.set(tx * t, THREE.MathUtils.lerp(11, landY, s.drop), 0);
       rig.current.scale.setScalar(sc);
@@ -129,6 +129,8 @@ function HeroScene({
           L.fill.visible = done;
           (L.fill.material as THREE.MeshBasicMaterial).opacity = settled;
         }
+        // the white contour draws in with the cut
+        if (L.outline) (L.outline.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.smoothstep(s.mask, 0.6, 1) * settled;
         whiteMat.opacity = facet * (1 - s.mask) * settled;
       } else {
         // without photos the plain letter is all there is
