@@ -1,39 +1,32 @@
 @import "tailwindcss";
 
 /* ============================================================
-   TRES — Design tokens
-   Palette derived from the product's own materials:
-   limestone (agave-field dust), agave leaf, tequila, lime flesh,
-   salt, and the deep green-black of a cantina at night.
+   TRES — tokens
+   Night base (the scenes play after dark), one warm accent from
+   the tequila, one sharp accent from the lime, and a light
+   limestone block for the business part.
    ============================================================ */
 
 @theme {
-  --color-limestone: #d3d4c6;
-  --color-limestone-2: #c6c8b8;
-  --color-limestone-3: #b9bcab;
-
-  --color-ink: #17201b;
-  --color-ink-2: #3d4740;
-  --color-ink-3: #6b756c;
-
-  --color-night: #101713;
-  --color-night-2: #1b2620;
-  --color-night-3: #2b3931;
-
-  --color-agave: #5c7360;
-  --color-agave-ink: #3f5244;
-  --color-gold: #c2822a;
-  --color-gold-lt: #e0ac5a;
-  --color-lime: #9fb22c;
-  --color-lime-lt: #c3d452;
-  --color-salt: #fafaf6;
+  --color-night: #0c110e;
+  --color-night-2: #151d18;
+  --color-night-3: #232e27;
+  --color-salt: #f3f0e7;
+  --color-salt-2: #b9bdb3;
+  --color-salt-3: #7d857d;
+  --color-tequila: #e0a43c;
+  --color-tequila-lt: #f2c46e;
+  --color-lime: #c8dd4c;
+  --color-limestone: #e8e4d8;
+  --color-limestone-2: #d8d3c4;
+  --color-ink: #141a16;
+  --color-ink-2: #48514a;
 
   --font-display: var(--font-archivo), "Arial Narrow", sans-serif;
-  --font-text: var(--font-newsreader), Georgia, serif;
+  --font-text: var(--font-archivo), system-ui, sans-serif;
 
-  --spacing-rail: 4.5rem;
-
-  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 /* ---------- base ---------- */
@@ -43,16 +36,15 @@
 }
 
 html {
-  background: var(--color-limestone);
-  color: var(--color-ink);
+  background: var(--color-night);
+  color: var(--color-salt);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  scrollbar-color: var(--color-night-3) var(--color-night);
 }
 
 body {
-  font-family: var(--font-display);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1, "ss01" 1;
+  font-family: var(--font-text);
   overflow-x: clip;
 }
 
@@ -62,99 +54,126 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-gold);
+  outline: 2px solid var(--color-lime);
   outline-offset: 3px;
-  border-radius: 1px;
+  border-radius: 2px;
+}
+
+input {
+  caret-color: var(--color-tequila);
 }
 
 /* ---------- type ---------- */
 
-/* Archivo carries a width axis. Display sizes run expanded and tight;
-   annotations run condensed. One family, three voices. */
 .t-display {
   font-family: var(--font-display);
-  font-variation-settings: "wdth" 112, "wght" 800;
-  letter-spacing: -0.035em;
-  line-height: 0.88;
+  font-variation-settings: "wdth" 125;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 0.9;
   text-wrap: balance;
 }
 
-.t-display-sm {
+.t-head {
   font-family: var(--font-display);
-  font-variation-settings: "wdth" 108, "wght" 700;
-  letter-spacing: -0.025em;
-  line-height: 0.96;
+  font-variation-settings: "wdth" 112;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1;
   text-wrap: balance;
 }
 
-.t-annot {
-  font-family: var(--font-display);
-  font-variation-settings: "wdth" 78, "wght" 500;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
+.t-text {
+  font-variation-settings: "wdth" 100;
+  font-weight: 400;
+  font-size: clamp(1.0625rem, 0.4vw + 0.95rem, 1.1875rem);
+  line-height: 1.55;
+  text-wrap: pretty;
 }
 
-.t-num {
-  font-family: var(--font-display);
-  font-variation-settings: "wdth" 92, "wght" 600;
+.t-cap {
+  font-variation-settings: "wdth" 70;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 
-.t-body {
-  font-family: var(--font-text);
-  font-size: clamp(1.0625rem, 0.52vw + 0.92rem, 1.25rem);
-  line-height: 1.62;
-  letter-spacing: -0.003em;
-  max-width: 34em;
+/* ---------- buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 48px;
+  padding: 0 1.5rem;
+  border-radius: 999px;
+  background: var(--color-tequila);
+  color: var(--color-ink);
+  font-variation-settings: "wdth" 100;
+  font-weight: 650;
+  font-size: 1rem;
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 200ms ease;
 }
 
-.t-lede {
-  font-family: var(--font-text);
-  font-size: clamp(1.25rem, 1.1vw + 1rem, 1.75rem);
-  line-height: 1.42;
-  letter-spacing: -0.012em;
-  max-width: 26em;
+.btn-ghost {
+  background: transparent;
+  color: currentColor;
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, currentColor 40%, transparent);
 }
 
-/* ---------- drafting devices ---------- */
-
-.hairline {
-  border-color: color-mix(in oklab, var(--color-ink) 22%, transparent);
+.btn:active {
+  transform: scale(0.97);
 }
 
-.hairline-night {
-  border-color: color-mix(in oklab, var(--color-salt) 18%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: var(--color-tequila-lt);
+  }
+  .btn-ghost:hover {
+    background: color-mix(in oklab, currentColor 10%, transparent);
+  }
 }
 
-/* the leader line that ties a label to a point on the object */
-.leader {
-  stroke: var(--color-ink);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+/* ---------- film grain (static, cheap) ---------- */
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-/* ---------- motion ---------- */
+/* ---------- FAQ: animated height where the browser can ---------- */
+
+@supports (interpolate-size: allow-keywords) {
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+  .faq details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 250ms var(--ease-out),
+      content-visibility 250ms allow-discrete;
+  }
+  .faq details[open]::details-content {
+    height: auto;
+  }
+}
+
+/* ---------- reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/* Lenis */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-.lenis.lenis-stopped {
-  overflow: hidden;
 }
