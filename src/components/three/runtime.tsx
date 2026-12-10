@@ -27,7 +27,7 @@ const Ctx = createContext<Runtime>({
 export function detectWebGL(): boolean {
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    return !!c.getContext("webgl2"); // three r187 is WebGL2-only
   } catch {
     return false;
   }

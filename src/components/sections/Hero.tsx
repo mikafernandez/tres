@@ -37,13 +37,17 @@ function HeroScene({
   stage,
   quality,
   live,
-  onLetters,
+  clips,
+  active,
 }: {
   pose: React.RefObject<BottlePose>;
   stage: React.RefObject<Stage>;
   quality: "high" | "low";
   live: boolean;
-  onLetters: () => void;
+  /** play the letter clips at all (off for reduced motion and data saver) */
+  clips: boolean;
+  /** the hero is on screen */
+  active: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
   const rig = useRef<THREE.Group>(null);
@@ -54,13 +58,9 @@ function HeroScene({
   const p = useRef(0);
   const size = useThree((s) => s.size);
   const wide = size.width / size.height > 1.05;
-  const onReady = useCallback(
-    (l: Letter[]) => {
-      letters.current = l;
-      onLetters();
-    },
-    [onLetters],
-  );
+  const onReady = useCallback((l: Letter[]) => {
+    letters.current = l;
+  }, []);
 
   useFrame((_, dt) => {
     const s = stage.current;
@@ -156,7 +156,8 @@ function HeroScene({
             facetHeight={16}
             facetY={wide ? -0.7 : -2.85}
             images={PHOTOS}
-            videos={CLIPS}
+            videos={clips ? CLIPS : undefined}
+            playing={active}
             onReady={onReady}
           />
         </group>
@@ -181,13 +182,16 @@ export default function Hero() {
   const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
   const stage = useRef<Stage>({ light: 0, drop: 0, wave: 0, tiles: [0, 0, 0, 0], split: 0, mask: 0, p: 0 });
   const flash = useRef<HTMLDivElement>(null);
-  const [lettersReady, setLettersReady] = useState(false);
-  const onLetters = useCallback(() => setLettersReady(true), []);
   const near = useNearViewport(section, "20% 0px");
   const { webgl, quality } = useRuntime();
-  const [live, setLive] = useState(true);
+  const [live, setLive] = useState(false);
+  const finishDrop = useRef<(() => void) | null>(null);
   const [reduced, setReduced] = useState(false);
   const animated = webgl === true && !reduced;
+  // phones on data saver get the photos, not four looping clips
+  const [saveData] = useState(
+    () => typeof navigator !== "undefined" && !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+  );
   // the intro waits behind the age gate, so the light comes on when the visitor arrives
   const ageOk = useAgeConfirmed();
 
@@ -204,8 +208,42 @@ export default function Hero() {
     }
   }, []);
 
+  // scroll: opener → hero. Independent of the photos and clips, so the copy always arrives.
   useEffect(() => {
-    if (!animated || !ageOk || !lettersReady) return;
+    if (!animated || !ageOk) return;
+    const st = stage.current;
+    const ctx = gsap.context(() => {
+      gsap
+        .timeline({
+          scrollTrigger: {
+            trigger: section.current,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.8,
+            onUpdate: (self) => {
+              st.p = self.progress;
+              // the page moved some other way (anchor, scrollbar, find): skip the show
+              if (self.progress > 0.02) finishDrop.current?.();
+            },
+          },
+        })
+        // opacity only: the headline stays in the accessibility tree the whole time
+        .fromTo("[data-copy] > *", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.07, ease: "power2.out" }, 0.35)
+        .fromTo("[data-copy-actions]", { pointerEvents: "none" }, { pointerEvents: "auto", duration: 0.01 }, 0.6)
+        .to("[data-opener-wrap]", { autoAlpha: 0, y: -16, duration: 0.2 }, 0)
+        .to({}, { duration: 0.95 });
+    }, section);
+    resortTriggers();
+    document.fonts?.ready.then(resortTriggers);
+    return () => {
+      ctx.revert();
+      resortTriggers();
+    };
+  }, [animated, ageOk]);
+
+  // the opener: clip columns hold until the first scroll gesture, then the bottle drops
+  useEffect(() => {
+    if (!animated || !ageOk) return;
     const st = stage.current;
     const ctx = gsap.context(() => {
       // 1) the four clip columns with TRES in front fade in and hold
@@ -219,13 +257,7 @@ export default function Hero() {
       intro.fromTo("[data-opener-hint]", { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0.8);
 
       const hit = 0.85;
-      const drop = gsap.timeline({
-        paused: true,
-        onComplete: () => {
-          setLive(false);
-          unlock();
-        },
-      });
+      const drop = gsap.timeline({ paused: true, onComplete: () => unlock() });
       // a slower, heavier fall
       drop
         .fromTo(st, { drop: 0 }, { drop: 1, duration: 0.85, ease: "power2.in" }, 0)
@@ -243,64 +275,63 @@ export default function Hero() {
 
       // the first scroll gesture starts the drop; the page holds still until it has landed
       const SCROLL_KEYS = new Set(["ArrowDown", "PageDown", "End", " ", "Spacebar"]);
+      const TYPING = "input, textarea, select, button, summary, a, [contenteditable]";
+      const opts = { passive: false, capture: true } as const;
       let state: "waiting" | "dropping" | "done" = "waiting";
-      const unlock = () => {
-        state = "done";
-        document.documentElement.classList.remove("scroll-locked");
-        window.dispatchEvent(new Event("tres:scroll-unlock"));
+      const detach = () => {
+        window.removeEventListener("wheel", start, opts);
+        window.removeEventListener("touchmove", start, opts);
+        window.removeEventListener("keydown", start, opts);
       };
-      const start = (e: Event) => {
-        if (state === "done") return;
-        if (e.type === "wheel" && (e as WheelEvent).deltaY <= 0) return;
-        if (e.type === "keydown" && !SCROLL_KEYS.has((e as KeyboardEvent).key)) return;
+      const unlock = () => {
+        const wasLocked = state === "dropping";
+        state = "done";
+        setLive(false);
+        detach();
+        if (wasLocked) {
+          document.documentElement.classList.remove("scroll-locked");
+          window.dispatchEvent(new Event("tres:scroll-unlock"));
+        }
+      };
+      // used when the page moves without a gesture we caught: land at once, no lock
+      finishDrop.current = () => {
+        if (state === "waiting") drop.progress(1);
+      };
+      function start(e: Event) {
+        if (state !== "waiting" && state !== "dropping") return;
+        if (window.scrollY > 10) return finishDrop.current?.();
+        if (e.type === "wheel") {
+          const w = e as WheelEvent;
+          if (w.deltaY <= 0 || w.ctrlKey) return; // up, or a trackpad pinch-zoom
+        }
+        if (e.type === "touchmove" && (e as TouchEvent).touches.length > 1) return;
+        if (e.type === "keydown") {
+          const k = e as KeyboardEvent;
+          if (!SCROLL_KEYS.has(k.key) || k.metaKey || k.ctrlKey || k.altKey) return;
+          if ((k.target as Element | null)?.closest?.(TYPING)) return;
+        }
         if (e.cancelable) e.preventDefault();
         if (state === "dropping") return;
         state = "dropping";
+        setLive(true);
         document.documentElement.classList.add("scroll-locked");
         window.dispatchEvent(new Event("tres:scroll-lock"));
         drop.play(0);
-      };
-      const opts = { passive: false, capture: true } as const;
+      }
       window.addEventListener("wheel", start, opts);
       window.addEventListener("touchmove", start, opts);
       window.addEventListener("keydown", start, opts);
       // someone who lands further down (an #anchor) skips the show
       if (window.scrollY > 10) drop.progress(1);
       // gsap.context runs a returned function on revert
-      const cleanup = () => {
-        window.removeEventListener("wheel", start, opts);
-        window.removeEventListener("touchmove", start, opts);
-        window.removeEventListener("keydown", start, opts);
+      return () => {
+        finishDrop.current = null;
+        detach();
         if (state === "dropping") unlock();
       };
-
-      // scroll: opener → hero
-      gsap
-        .timeline({
-          scrollTrigger: {
-            trigger: section.current,
-            start: "top top",
-            end: "bottom bottom",
-            scrub: 0.8,
-            onUpdate: (self) => {
-              st.p = self.progress;
-            },
-          },
-        })
-        // opacity only: the headline stays in the accessibility tree the whole time
-        .fromTo("[data-copy] > *", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.07, ease: "power2.out" }, 0.35)
-        .fromTo("[data-copy-actions]", { pointerEvents: "none" }, { pointerEvents: "auto", duration: 0.01 }, 0.6)
-        .to("[data-opener-wrap]", { autoAlpha: 0, y: -16, duration: 0.2 }, 0)
-        .to({}, { duration: 0.95 });
-      return cleanup;
     }, section);
-    resortTriggers();
-    document.fonts?.ready.then(resortTriggers);
-    return () => {
-      ctx.revert();
-      resortTriggers();
-    };
-  }, [animated, ageOk, lettersReady]);
+    return () => ctx.revert();
+  }, [animated, ageOk]);
 
   // drag to rotate, with inertia; arrows rotate in 15° steps
   useEffect(() => {
@@ -376,7 +407,10 @@ export default function Hero() {
         {webgl === true && (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
-              <HeroScene pose={pose} stage={stage} quality={quality} live={live && quality === "high"} onLetters={onLetters} />
+              <HeroScene pose={pose} stage={stage} quality={quality} live={live && quality === "high"}
+                clips={!reduced && !saveData}
+                active={near}
+              />
             </SceneView>
             <div
               ref={drag}

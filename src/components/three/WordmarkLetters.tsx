@@ -121,6 +121,7 @@ export default function WordmarkLetters({
   color = "#f3f0e7",
   images,
   videos,
+  playing = true,
   onReady,
 }: {
   text?: string;
@@ -136,9 +137,12 @@ export default function WordmarkLetters({
   images?: string[];
   /** optional looping clips that replace the photo fill once they play */
   videos?: string[];
+  /** pause the clips while the word is off screen */
+  playing?: boolean;
   onReady?: (letters: Letter[]) => void;
 }) {
   const [glyphs, setGlyphs] = useState<Glyph[]>([]);
+  const [clips, setClips] = useState<HTMLVideoElement[]>([]);
   const key = images?.join("|") ?? "";
   const vkey = videos?.join("|") ?? "";
 
@@ -261,8 +265,8 @@ export default function WordmarkLetters({
       });
       if (alive) setGlyphs(out);
     };
-    build();
-    document.fonts?.ready.then(() => {
+    // measure once, with the real font
+    (document.fonts?.ready ?? Promise.resolve()).then(() => {
       if (alive) build();
     });
     return () => {
@@ -316,10 +320,20 @@ export default function WordmarkLetters({
       glyphs.map((g) => {
         if (!g.photo) return null;
         letterUv(g.photo, coverUv(g.photoAspect, g.fw / g.th), g);
-        // premultiplied, so the anti-aliased glyph edge fades instead of ending in a hard rim
-        const mask = g.white.clone();
+        // pure white, linear, premultiplied: alphaMap reads the green channel, so this keeps
+        // the interior fully opaque and lets the anti-aliased edge fade instead of ending in a rim
+        const mc = document.createElement("canvas");
+        const src = g.white.image as HTMLCanvasElement;
+        mc.width = src.width;
+        mc.height = src.height;
+        const mx = mc.getContext("2d")!;
+        mx.drawImage(src, 0, 0);
+        mx.globalCompositeOperation = "source-in";
+        mx.fillStyle = "#ffffff";
+        mx.fillRect(0, 0, mc.width, mc.height);
+        const mask = new THREE.CanvasTexture(mc);
+        mask.colorSpace = THREE.NoColorSpace;
         mask.premultiplyAlpha = true;
-        mask.needsUpdate = true;
         const m = new THREE.MeshBasicMaterial({
           map: g.photo,
           alphaMap: mask,
@@ -358,6 +372,7 @@ export default function WordmarkLetters({
     const list = vkey ? vkey.split("|") : [];
     if (!list.length) return;
     const undo: (() => void)[] = [];
+    const els: HTMLVideoElement[] = [];
     cutMats.forEach((mat, i) => {
       const g = glyphs[i];
       const src = list[i];
@@ -389,7 +404,7 @@ export default function WordmarkLetters({
         }
       };
       v.addEventListener("playing", onPlaying, { once: true });
-      v.play().catch(() => {});
+      els.push(v);
       undo.push(() => {
         v.removeEventListener("playing", onPlaying);
         v.pause();
@@ -399,8 +414,14 @@ export default function WordmarkLetters({
         texLetter.dispose();
       });
     });
+    /* eslint-disable-next-line react-hooks/set-state-in-effect */
+    setClips(els);
     return () => undo.forEach((f) => f());
   }, [cutMats, fillMats, glyphs, vkey]);
+
+  useEffect(() => {
+    clips.forEach((v) => (playing ? v.play().catch(() => {}) : v.pause()));
+  }, [clips, playing]);
 
   return (
     <group>

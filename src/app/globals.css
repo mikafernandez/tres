@@ -86,14 +86,15 @@ html.scroll-locked {
 
 /* the hero copy belongs to the second frame: hidden from the first paint while the
    opener plays; shown at once without motion or without 3D */
-html.js:not(.no-3d) [data-copy] > *,
-html.js:not(.no-3d) [data-opener-hint],
-html.js:not(.no-3d) [data-opener] {
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  html.js [data-copy] > * {
-    opacity: 1;
+@media (prefers-reduced-motion: no-preference) {
+  html.js:not(.no-3d) [data-copy] > *,
+  html.js:not(.no-3d) [data-opener-hint],
+  html.js:not(.no-3d) [data-opener] {
+    opacity: 0;
+  }
+  /* a keyboard user tabbing into the copy before the morph sees where they are */
+  html.js [data-copy]:focus-within > * {
+    opacity: 1 !important;
   }
 }
 
