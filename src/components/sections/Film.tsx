@@ -64,15 +64,16 @@ export default function Film() {
       const videos = gsap.utils.toArray<HTMLVideoElement>("video");
       const icons = gsap.utils.toArray<HTMLElement>("[data-icon]");
 
-      // large screens get the 1080p upscales; phones keep the lighter 720p clips
-      if (window.matchMedia("(min-width: 1024px)").matches) {
-        videos.forEach((v) => {
-          const id = v.dataset.scene;
-          if (!id) return;
-          v.src = `/scenes/${id}-hd.mp4`;
-          v.load();
-        });
-      }
+      // one source per clip, picked here so nothing loads twice:
+      // large screens get the 1080p upscales, phones the lighter 720p clips
+      const hd = window.matchMedia("(min-width: 1024px)").matches;
+      videos.forEach((v, i) => {
+        const id = v.dataset.clip;
+        if (!id) return;
+        v.preload = i === 0 ? "auto" : "metadata";
+        v.src = hd ? `/scenes/${id}-hd.mp4` : `/scenes/${id}.mp4`;
+        v.load();
+      });
       gsap.set(scenes.slice(1), { clipPath: "inset(0% 0% 0% 100%)" });
       gsap.set(caps.slice(1), { autoAlpha: 0, y: 24 });
       gsap.set("[data-bar]", { scaleY: 0 });
@@ -218,13 +219,11 @@ export default function Film() {
                 muted
                 loop
                 playsInline
-                preload={i === 0 ? "auto" : "metadata"}
+                preload="none"
                 poster={s.image}
-                data-scene={s.id}
+                data-clip={s.id}
                 aria-hidden
-              >
-                <source src={`/scenes/${s.id}.mp4`} type="video/mp4" />
-              </video>
+              />
             </div>
             {/* readable caption zone */}
             <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.72)_0%,rgba(0,0,0,0.25)_45%,transparent_70%),linear-gradient(0deg,rgba(0,0,0,0.6),transparent_40%)]" />
