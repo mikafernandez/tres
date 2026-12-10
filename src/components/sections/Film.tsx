@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { film } from "@/content/product";
 import { gsap, ScrollTrigger, prefersReducedMotion } from "@/lib/gsap";
+import { sceneAt, sceneLocal, SCENE_STEP, FILM_TOTAL } from "./film-timing";
 
 /* Line icons for the finale: shaker, shot glass, lime wedge, and the bottle they become. */
 function Shaker() {
@@ -72,14 +73,46 @@ export default function Film() {
       const spread = Math.min(150, window.innerWidth * 0.26);
       gsap.set(icons, { xPercent: -50, yPercent: -50, x: (i: number) => (i - 1) * spread });
 
+      /* Clips loop on their own where the browser lets them. If play() is refused
+         (iOS low-power mode, data saver) or the clip does not advance, the clips
+         follow the scroll instead: seeking is allowed even where playback is not. */
+      let mode: "play" | "scrub" = "play";
       let active = -1;
+      let last = 0;
+      const toScrub = () => {
+        if (mode === "scrub") return;
+        mode = "scrub";
+        el.dataset.videoMode = "scrub";
+        videos.forEach((v) => v.pause());
+        scrub(last);
+      };
       const play = (i: number) => {
         if (i === active) return;
         active = i;
+        if (mode === "scrub") return;
         videos.forEach((v, j) => {
-          if (j === i) v.play().catch(() => {});
-          else v.pause();
+          if (j !== i) return v.pause();
+          const start = v.currentTime;
+          v.play()
+            .then(() => {
+              window.setTimeout(() => {
+                if (active === j && mode === "play" && (v.paused || v.currentTime === start)) toScrub();
+              }, 1200);
+            })
+            .catch(toScrub);
         });
+      };
+      const scrub = (progress: number) => {
+        if (mode !== "scrub" || active < 0) return;
+        const v = videos[active];
+        if (!v || !v.duration || v.seeking) return;
+        const target = sceneLocal(active, progress * FILM_TOTAL) * (v.duration - 0.05);
+        if (Math.abs(v.currentTime - target) > 1 / 30) v.currentTime = target;
+      };
+      const update = (progress: number) => {
+        last = progress;
+        play(sceneAt(progress, FILM_TOTAL));
+        scrub(progress);
       };
 
       const tl = gsap.timeline({
@@ -90,17 +123,20 @@ export default function Film() {
           end: "+=420%",
           pin: "[data-stage]",
           scrub: 1,
-          onUpdate: (self) => play(Math.min(2, Math.floor(self.progress * 3.3))),
-          onLeave: () => play(-1),
-          onLeaveBack: () => play(-1),
-          onEnter: () => play(0),
-          onEnterBack: () => play(2),
+          onUpdate: (self) => update(self.progress),
+          onToggle: (self) => {
+            if (self.isActive) update(self.progress);
+            else {
+              active = -1;
+              videos.forEach((v) => v.pause());
+            }
+          },
         },
       });
 
       tl.to("[data-bar]", { scaleY: 1, duration: 0.6, ease: "power2.out" }, 0);
       media.forEach((m, i) => {
-        const at = i * 3.4;
+        const at = i * SCENE_STEP;
         tl.fromTo(m, { scale: 1.16, xPercent: i % 2 ? 2 : -2 }, { scale: 1, xPercent: 0, duration: 4 }, Math.max(0, at - 0.6));
         if (i > 0) {
           tl.to(scenes[i], { clipPath: "inset(0% 0% 0% 0%)", duration: 0.9, ease: "power2.inOut" }, at - 0.6)
@@ -116,6 +152,8 @@ export default function Film() {
         .to("[data-bottle-icon]", { autoAlpha: 1, scale: 1, duration: 0.6, ease: "power3.out" }, 10.9)
         .to("[data-finale-line]", { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 11.1)
         .to({}, { duration: 0.8 });
+      if (process.env.NODE_ENV !== "production" && Math.abs(tl.duration() - FILM_TOTAL) > 0.01)
+        console.warn("[film] timeline length changed; update FILM_TOTAL", tl.duration());
     }, el);
 
     // late-loading media must not shift the pin
