@@ -29,7 +29,7 @@ export const MM = {
   sealInner: 10.6,
   sealOuter: 12.2,
   sealRecess: 1,
-  hatSeat: 84, // the straw hat's brim sits at the mouth, its crown over the cap
+  hatSeat: 78.6, // the straw hat's brim sits at the cap's lower edge, its crown covers the cap
 } as const;
 
 export const U = 0.1; // mm -> scene units
@@ -116,7 +116,7 @@ export function innerGeometry(segments = 64) {
  *  Local origin at the brim's seat on the axis (place it at MM.hatSeat). */
 export function hatGeometry(segments = 72) {
   const crownR = 11.5;
-  const crownH = 14;
+  const crownH = 19.5; // tall enough to clear the cap's top edge (cap top at 17.4 above the seat)
   const crown: THREE.Vector2[] = [];
   // superellipse: steep sides, a gently rounded top that clears the cap's corners
   for (let i = 0; i <= 24; i++) {

@@ -15,15 +15,19 @@ import {
   innerGeometry,
   limeGeometry,
   capShellGeometry,
+  hatGeometry,
   saltGrains,
+  HEIGHT,
 } from "./geometry";
 import { levelY } from "./liquid";
+import { makeLabelTexture, makeStrawTextures, type EditionId } from "./textures";
 
 /** Mutable pose of the bottle. Sections tween these values with GSAP;
  *  the bottle eases towards them every frame, so nothing re-renders React. */
 export type BottlePose = {
   explode: number; // 0 assembled … 1 fully exploded along the axis
-  lidOpen: number; // 0 closed … 1 = 135°
+  topFoil: number; // 0 sealed … 1 the foil over the salt holes peeled off
+  hat: number; // 0 off … 1 the straw hat sits on the cap
   capOff: number; // 0 screwed on … 1 lifted off and set aside
   foilPeel: number; // 0 sealed … 1 peeled away
   spin: number; // extra rotation around the axis (rad)
@@ -38,7 +42,8 @@ export type BottlePose = {
 
 export const defaultPose = (): BottlePose => ({
   explode: 0,
-  lidOpen: 0,
+  topFoil: 0,
+  hat: 0,
   capOff: 0,
   foilPeel: 0,
   spin: 0,
@@ -55,74 +60,28 @@ type Props = {
   pose: React.RefObject<BottlePose>;
   quality?: "high" | "low";
   glass?: "pet" | "crystal";
-  wordmark?: string;
+  /** picks the label */
+  edition?: EditionId;
 };
 
 const damp = THREE.MathUtils.damp;
-const HALF = (MM.capTop * U) / 2;
+const HALF = HEIGHT / 2;
 const STREAM = 70;
 
-function useLabelTexture(wordmark: string) {
-  const tex = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = 2048;
-    c.height = 256;
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }, []);
-
-  useEffect(() => {
-    const draw = () => {
-      const c = tex.image as HTMLCanvasElement;
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      const family = getComputedStyle(document.body).fontFamily;
-      ctx.fillStyle = "#121813";
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.fillStyle = "#e0a43c";
-      ctx.fillRect(0, 18, c.width, 3);
-      ctx.fillRect(0, c.height - 21, c.width, 3);
-      ctx.textBaseline = "middle";
-      // the band wraps around the bottle; the mark appears twice
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#f3f0e7";
-      (ctx as CanvasRenderingContext2D & { fontStretch?: string }).fontStretch = "expanded";
-      ctx.font = `900 150px ${family}`;
-      for (const x of [c.width * 0.25, c.width * 0.75]) ctx.fillText(wordmark, x, c.height / 2 + 6);
-      (ctx as CanvasRenderingContext2D & { fontStretch?: string }).fontStretch = "condensed";
-      ctx.font = `600 34px ${family}`;
-      ctx.fillStyle = "rgba(243,240,231,0.62)";
-      for (const x of [c.width * 0.5, c.width]) {
-        ctx.textAlign = "right";
-        ctx.fillText("20 ML · 38 % VOL", x - 40, c.height / 2 + 2);
-      }
-      for (const x of [0, c.width * 0.5]) {
-        ctx.textAlign = "left";
-        ctx.fillText("TEQUILA BLANCO", x + 40, c.height / 2 + 2);
-      }
-      tex.needsUpdate = true;
-    };
-    draw();
-    document.fonts?.ready.then(draw);
-  }, [tex, wordmark]);
-
-  return tex;
-}
-
-export default function Bottle({ pose, quality = "high", glass = "pet", wordmark = "TRES" }: Props) {
+export default function Bottle({ pose, quality = "high", glass = "pet", edition = "blanco" }: Props) {
   const geo = useMemo(
     () => ({
       glass: glassGeometry(quality === "high" ? 128 : 72),
       inner: innerGeometry(quality === "high" ? 72 : 48),
       lime: limeGeometry(),
       shell: capShellGeometry(),
-      grains: saltGrains(quality === "high" ? 260 : 140),
+      hat: hatGeometry(quality === "high" ? 72 : 48),
+      grains: saltGrains(quality === "high" ? 220 : 120),
     }),
     [quality],
   );
-  const label = useLabelTexture(wordmark);
+  const label = useMemo(() => makeLabelTexture(edition), [edition]);
+  const straw = useMemo(() => makeStrawTextures(quality === "high" ? 1024 : 512), [quality]);
   // objects passed as props are not disposed by R3F; free them when the view unmounts
   useEffect(
     () => () => {
@@ -130,17 +89,30 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
       geo.inner.dispose();
       geo.lime.dispose();
       geo.shell.dispose();
+      geo.hat.crown.dispose();
+      geo.hat.brim.dispose();
+      geo.hat.band.dispose();
     },
     [geo],
   );
   useEffect(() => () => label.dispose(), [label]);
+  useEffect(
+    () => () => {
+      straw.map.dispose();
+      straw.bump.dispose();
+    },
+    [straw],
+  );
   const level = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
 
   const root = useRef<THREE.Group>(null);
   const spinner = useRef<THREE.Group>(null);
   const cap = useRef<THREE.Group>(null);
   const shell = useRef<THREE.Group>(null);
-  const lid = useRef<THREE.Group>(null);
+  const topFoil = useRef<THREE.Group>(null);
+  const topFlap = useRef<THREE.Group>(null);
+  const topFoilMat = useRef<THREE.MeshStandardMaterial>(null);
+  const hat = useRef<THREE.Group>(null);
   const salt = useRef<THREE.Group>(null);
   const divider = useRef<THREE.Mesh>(null);
   const limeRef = useRef<THREE.Mesh>(null);
@@ -154,6 +126,8 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
   const streamMat = useRef<THREE.MeshStandardMaterial>(null);
 
   const cur = useRef(defaultPose());
+  // reduced motion: the hat is simply on or off
+  const still = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const idleAngle = useRef(0);
   const tmp = useMemo(
     () => ({
@@ -189,7 +163,8 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
     if (!p) return;
     const k = 6;
     c.explode = damp(c.explode, p.explode, k, dt);
-    c.lidOpen = damp(c.lidOpen, p.lidOpen, k, dt);
+    c.topFoil = damp(c.topFoil, p.topFoil, k, dt);
+    c.hat = still ? p.hat : damp(c.hat, p.hat, 7, dt);
     c.capOff = damp(c.capOff, p.capOff, k, dt);
     c.foilPeel = damp(c.foilPeel, p.foilPeel, k, dt);
     c.spin = damp(c.spin, p.spin, 5, dt);
@@ -203,16 +178,23 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
 
     const e = c.explode;
     if (cap.current) {
-      cap.current.position.set(c.capOff * 1.6, e * 0.15 + c.capOff * 0.8, 0);
+      cap.current.position.set(c.capOff * 0.9, e * 0.15 + c.capOff * 0.7, 0); // stays in frame when set aside
       cap.current.rotation.z = -c.capOff * 0.5;
     }
-    if (shell.current) shell.current.position.y = e * 2.0;
-    if (salt.current) salt.current.position.y = (MM.collarTop + 0.4) * U + e * 1.15;
-    if (divider.current) divider.current.position.y = MM.mouth * U + 0.05 + e * 0.55;
-    if (lid.current) {
-      // the group origin is the hinge at the back edge of the cap
-      lid.current.position.set(0, (MM.capTop - MM.lidH) * U + e * 3.0, -MM.capR * U);
-      lid.current.rotation.x = -c.lidOpen * THREE.MathUtils.degToRad(135);
+    if (shell.current) shell.current.position.y = e * 1.6;
+    if (salt.current) salt.current.position.y = (MM.saltBottom + 0.3) * U + e * 1.0;
+    if (divider.current) divider.current.position.y = MM.saltBottom * U + e * 0.55;
+    if (topFoil.current) {
+      topFoil.current.position.y = e * 2.4;
+      topFoil.current.visible = c.topFoil < 0.98;
+    }
+    // the foil hinges up on its back edge, then fades as it comes away
+    if (topFlap.current) topFlap.current.rotation.x = -c.topFoil * 2.4;
+    if (topFoilMat.current) topFoilMat.current.opacity = 1 - THREE.MathUtils.smoothstep(c.topFoil, 0.7, 0.98);
+    if (hat.current) {
+      hat.current.position.y = MM.hatSeat * U + (1 - c.hat) * 1.2 + e * 3.6;
+      hat.current.visible = c.hat > 0.01;
+      hat.current.scale.setScalar(0.85 + 0.15 * c.hat);
     }
     if (limeRef.current) limeRef.current.position.y = -e * 1.1;
     if (foil.current) foil.current.position.y = -e * 2.0;
@@ -255,7 +237,7 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
   });
 
   const capR = MM.capR * U;
-  const lidH = MM.lidH * U;
+  const foilR = (MM.capR - 0.7) * U;
   const crystal = glass === "crystal";
 
   return (
@@ -350,8 +332,9 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
 
             {/* everything on the cap moves together when it comes off */}
             <group ref={cap}>
+              {/* welded wall between salt and tequila */}
               <mesh ref={divider}>
-                <cylinderGeometry args={[(MM.neckR - 0.6) * U, (MM.neckR - 1.2) * U, 0.12, 64]} />
+                <cylinderGeometry args={[MM.saltR * U, MM.saltR * U, 0.1, 48]} />
                 <meshStandardMaterial color="#ebe7dc" roughness={0.55} />
               </mesh>
 
@@ -363,41 +346,48 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
               </group>
 
               <group ref={shell}>
-                <mesh position={[0, ((MM.mouth + MM.collarTop) / 2) * U, 0]}>
-                  <cylinderGeometry args={[MM.collarR * U, MM.collarR * U, (MM.collarTop - MM.mouth) * U, 96]} />
-                  <meshPhysicalMaterial color="#18201b" roughness={0.42} clearcoat={0.4} clearcoatRoughness={0.3} />
-                </mesh>
+                {/* knurled skirt and the end wall with the four salt holes */}
                 <mesh geometry={geo.shell}>
-                  <meshPhysicalMaterial color="#1b241f" roughness={0.5} clearcoat={0.25} />
+                  <meshPhysicalMaterial color="#1b241f" roughness={0.45} clearcoat={0.3} clearcoatRoughness={0.3} />
                 </mesh>
-                <mesh position={[0, (MM.capTop - MM.lidH) * U - 0.02, 0]}>
-                  <cylinderGeometry args={[capR - 0.02, capR - 0.02, 0.04, 64]} />
-                  <meshPhysicalMaterial color="#222c26" roughness={0.55} />
+                <mesh position={[0, (MM.capTop - MM.capPlate / 2) * U, 0]}>
+                  <cylinderGeometry args={[capR - 0.01, capR, MM.capPlate * U, 64]} />
+                  <meshPhysicalMaterial color="#1d2721" roughness={0.4} clearcoat={0.4} />
                 </mesh>
                 {HOLES.map(([x, z], i) => (
-                  <mesh key={i} position={[x, (MM.capTop - MM.lidH) * U + 0.002, z]}>
+                  <mesh key={i} position={[x, MM.capTop * U + 0.002, z]}>
                     <cylinderGeometry args={[0.09, 0.09, 0.01, 20]} />
                     <meshBasicMaterial color="#050706" />
                   </mesh>
                 ))}
               </group>
 
-              {/* hinged lid: hinge at the back edge, swings across the axis */}
-              <group ref={lid} position={[0, (MM.capTop - MM.lidH) * U, -capR]}>
-                <mesh position={[0, lidH / 2, capR]}>
-                  <cylinderGeometry args={[capR, capR, lidH, 64]} />
-                  <meshPhysicalMaterial color="#1d2721" roughness={0.38} clearcoat={0.5} clearcoatRoughness={0.25} />
-                </mesh>
-                <mesh position={[0, lidH + 0.001, capR]} rotation={[-Math.PI / 2, 0, 0]}>
-                  <ringGeometry args={[capR * 0.55, capR * 0.58, 64]} />
-                  <meshBasicMaterial color="#e0a43c" />
-                </mesh>
-                {HOLES.map(([x, z], i) => (
-                  <mesh key={i} position={[x, -0.03, capR + z]}>
-                    <cylinderGeometry args={[0.08, 0.08, 0.06, 16]} />
-                    <meshStandardMaterial color="#1d2721" />
+              {/* peel-off foil over the salt holes, hinged on its back edge, tab at the front */}
+              <group ref={topFoil}>
+                <group ref={topFlap} position={[0, MM.capTop * U + 0.006, -foilR]}>
+                  <mesh position={[0, 0, foilR]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <circleGeometry args={[foilR, 48]} />
+                    <meshStandardMaterial ref={topFoilMat} color="#e4e6e8" metalness={0.75} roughness={0.42} transparent side={THREE.DoubleSide} />
                   </mesh>
-                ))}
+                  {/* the tab lies folded on the foil, so nothing sticks out under the hat */}
+                  <mesh position={[0, 0.003, foilR * 1.55]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[0.55, 0.32]} />
+                    <meshStandardMaterial color="#e0a43c" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
+                  </mesh>
+                </group>
+              </group>
+
+              {/* the straw hat: brim at the mouth, crown over the cap */}
+              <group ref={hat} visible={false}>
+                <mesh geometry={geo.hat.crown}>
+                  <meshStandardMaterial map={straw.map} bumpMap={straw.bump} bumpScale={1.4} roughness={0.86} side={THREE.DoubleSide} />
+                </mesh>
+                <mesh geometry={geo.hat.brim}>
+                  <meshStandardMaterial map={straw.map} bumpMap={straw.bump} bumpScale={1.4} roughness={0.86} side={THREE.DoubleSide} />
+                </mesh>
+                <mesh geometry={geo.hat.band}>
+                  <meshStandardMaterial color="#c8dd4c" roughness={0.6} side={THREE.DoubleSide} />
+                </mesh>
               </group>
             </group>
           </group>

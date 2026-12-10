@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sceneAt, sceneLocal, SCENE_STEP } from "./film-timing.ts";
+import { sceneAt, sceneLocal, SCENE_STEP, FILM_TOTAL } from "./film-timing.ts";
 
 test("the first scene is active at the start of the film", () => {
   assert.equal(sceneAt(0), 0);
@@ -8,7 +8,7 @@ test("the first scene is active at the start of the film", () => {
 
 test("re-entering from below lands on the scene under the playhead, not a fixed one", () => {
   assert.equal(sceneAt(0.07), 0);
-  assert.equal(sceneAt(0.5), 1);
+  assert.equal(sceneAt(5 / FILM_TOTAL), 1); // 5 s into the timeline: the club scene
 });
 
 test("the last scene stays active through the finale", () => {

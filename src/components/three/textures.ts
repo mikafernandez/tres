@@ -69,12 +69,12 @@ export function drawLabel(ctx: Ctx, w: number, h: number, edition: EditionId, fa
   for (const x of [w * 0.25, w * 0.75]) {
     ctx.fillStyle = NIGHT;
     ctx.fontStretch = "expanded";
-    ctx.font = `900 ${Math.round(h * 0.4)}px ${family}`;
-    ctx.fillText("TRES", x, h * 0.5);
+    ctx.font = `900 ${Math.round(h * 0.32)}px ${family}`;
+    ctx.fillText("TRES", x, h * 0.48);
     ctx.fontStretch = "normal";
     ctx.font = `600 ${Math.round(h * 0.075)}px ${family}`;
     ctx.fillStyle = "rgba(12,17,14,0.72)";
-    ctx.fillText(spec.name, x, h * 0.66);
+    ctx.fillText(spec.name, x, h * 0.64);
   }
   // small print on the sides, between the two marks
   ctx.font = `500 ${Math.round(h * 0.06)}px ${family}`;

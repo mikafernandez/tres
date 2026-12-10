@@ -11,15 +11,15 @@ import Backdrop from "@/components/three/Backdrop";
 
 /* One pose per step: salt over the back of the hand, drink, lime. */
 const POSES: Partial<BottlePose>[] = [
-  { tilt: Math.PI * 0.9, lidOpen: 1, saltFlow: 1, capOff: 0, foilPeel: 0, fill: 1, spin: 0.3 },
-  { tilt: 0, lidOpen: 0, saltFlow: 0, capOff: 1, foilPeel: 0, fill: 0, spin: -0.4 },
-  { tilt: Math.PI * 0.78, lidOpen: 0, saltFlow: 0, capOff: 1, foilPeel: 1, fill: 0, spin: 0.9 },
+  { tilt: Math.PI * 0.9, topFoil: 1, saltFlow: 1, capOff: 0, foilPeel: 0, fill: 1, spin: 0.3, hat: 0 },
+  { tilt: 0, topFoil: 1, saltFlow: 0, capOff: 1, foilPeel: 0, fill: 0, spin: -0.4, hat: 0 },
+  { tilt: Math.PI * 0.78, topFoil: 1, saltFlow: 0, capOff: 1, foilPeel: 1, fill: 0, spin: 0.9, hat: 0 },
 ];
 
 function RitualScene({ pose, quality }: { pose: React.RefObject<BottlePose>; quality: "high" | "low" }) {
   return (
     <>
-      <PerspectiveCamera makeDefault fov={30} position={[0, 0.2, 25]} />
+      <PerspectiveCamera makeDefault fov={30} position={[0, 0.2, 28]} />
       <Studio tint="#ff9a3c" shadow={false} />
       <Backdrop color="#ff9a3c" strength={0.5} />
       <Bottle pose={pose} quality={quality} />

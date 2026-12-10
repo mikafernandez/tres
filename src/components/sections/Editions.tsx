@@ -6,6 +6,7 @@ import { editions } from "@/content/product";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
 import { prefersReducedMotion } from "@/lib/gsap";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
+import type { EditionId } from "@/components/three/textures";
 import Studio from "@/components/three/Studio";
 import Backdrop from "@/components/three/Backdrop";
 
@@ -16,11 +17,13 @@ function EditionScene({
   quality,
   glass,
   glow,
+  edition,
 }: {
   pose: React.RefObject<BottlePose>;
   quality: "high" | "low";
   glass: "pet" | "crystal";
   glow: string;
+  edition: EditionId;
 }) {
   return (
     <>
@@ -28,7 +31,7 @@ function EditionScene({
       <Studio tint={glow} floor={-3.7} />
       <Backdrop color={glow} strength={0.45} />
       <group rotation={[0.12, 0, 0]}>
-        <Bottle pose={pose} quality={quality} glass={glass} />
+        <Bottle pose={pose} quality={quality} glass={glass} edition={edition} />
       </group>
     </>
   );
@@ -47,6 +50,7 @@ export default function Editions() {
     idle: 0.3,
     liquid: editions.items[0].liquid,
     lime: editions.items[0].lime,
+    hat: editions.items[0].id === "blanco" ? 1 : 0,
   });
 
   const select = (i: number, focus = false) => {
@@ -56,6 +60,8 @@ export default function Editions() {
     p.liquid = next.liquid;
     p.lime = next.lime;
     p.salt = SALT[next.id] ?? "#fbfaf5";
+    // the Mexican Original wears the straw hat; the bottle eases it on and off
+    p.hat = next.id === "blanco" ? 1 : 0;
     setIndex(i);
     if (focus) tabs.current[i]?.focus();
   };
@@ -140,7 +146,7 @@ export default function Editions() {
 
           <div id="sorten-panel" role="tabpanel" aria-labelledby={`tab-${item.id}`} className="mt-10 max-w-[32rem]" aria-live="polite">
             <p className="t-display text-[clamp(2.6rem,5.6vw,5rem)]" style={{ color: item.glow }}>
-              {item.name}
+              {"title" in item ? String(item.title) : item.name}
             </p>
             <dl className="mt-6 grid grid-cols-2 gap-x-6 border-t border-white/15 pt-5">
               <div>
@@ -159,7 +165,7 @@ export default function Editions() {
         <div className={`relative h-[56svh] min-h-[380px] md:h-[86svh] ${webgl === false ? "hidden" : ""}`}>
           {webgl && (
             <SceneView active={near} className="pointer-events-none absolute inset-0">
-              <EditionScene pose={pose} quality={quality} glass={item.id === "cristal" ? "crystal" : "pet"} glow={item.glow} />
+              <EditionScene pose={pose} quality={quality} glass={item.id === "cristal" ? "crystal" : "pet"} glow={item.glow} edition={item.id as EditionId} />
             </SceneView>
           )}
         </div>

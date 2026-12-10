@@ -4,7 +4,7 @@
 
 export const SCENE_STEP = 3.4;
 export const CLIP_SPAN = 4;
-export const FILM_TOTAL = 12.5;
+export const FILM_TOTAL = 14.3;
 const SCENES = 3;
 
 /** Scene under the playhead for a scroll progress 0…1. */

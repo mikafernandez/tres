@@ -9,6 +9,7 @@ import { brand, hero } from "@/content/product";
 import { gsap, prefersReducedMotion, resortTriggers } from "@/lib/gsap";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
+import { HEIGHT } from "@/components/three/geometry";
 import Studio from "@/components/three/Studio";
 import Backdrop from "@/components/three/Backdrop";
 import WordmarkLetters, { type Letter } from "@/components/three/WordmarkLetters";
@@ -30,7 +31,7 @@ type Stage = {
 type Layout = { copyTop: number; navH: number };
 
 const ease = (t: number) => t * t * (3 - 2 * t);
-const HALF = 3.575; // half the bottle height in scene units
+const HALF = HEIGHT / 2; // half the bottle height in scene units
 const PHOTOS = ["/scenes/club.webp", "/scenes/spaeti.webp", "/scenes/festival.webp", "/scenes/party.webp"];
 // the same scenes as small looping clips; they fill the letters once they play
 const CLIPS = ["/scenes/club-letter.mp4", "/scenes/spaeti-letter.mp4", "/scenes/festival-letter.mp4", "/scenes/party-letter.mp4"];
@@ -92,12 +93,13 @@ function HeroScene({
     // squarer screens: the bottle moves further right so the headline keeps clear of it
     const aspect = size.width / size.height;
     const tx = wide ? viewW * THREE.MathUtils.lerp(0.3, 0.22, THREE.MathUtils.clamp((aspect - 1.05) / 0.5, 0, 1)) : 0;
-    const ty = wide ? 0 : 2.7;
+    const ty = wide ? -0.25 : 2.5;
 
 
     // phones: the word stands above the bottle in the opener, so the bottle never hides it
-    const landY = (wide ? 0.45 : -0.8) * (1 - t) + ty * t;
-    const sc = THREE.MathUtils.lerp(wide ? 0.94 : 0.58, wide ? 0.92 : 0.5, t);
+    const landY = (wide ? 0.55 : -0.9) * (1 - t) + ty * t;
+    // the miniature with its hat is taller than it is wide: sized so hat and base clear the nav and the claim
+    const sc = THREE.MathUtils.lerp(wide ? 0.74 : 0.52, wide ? 0.82 : 0.46, t);
     if (rig.current) {
       rig.current.position.set(tx * t, THREE.MathUtils.lerp(11, landY, s.drop), 0);
       rig.current.scale.setScalar(sc);
@@ -130,8 +132,8 @@ function HeroScene({
       // the page's left edge: max-w 1440 px container, 40 px padding (where the nav logo starts)
       const edgePx = size.width >= 768 ? Math.max(0, (size.width - 1440) / 2) + 40 : 20; // md:px-10 / px-5
       const XL = (edgePx / size.width - 0.5) * viewW5;
-      // the gap must clear the bottle (about 3 units wide at scale 1, at z = 0) with a margin
-      const c = 1.3 * 3.0 * 0.94 * (viewW5 / viewW); // the bottle's opener scale
+      // the gap must clear the bottle (2.7 units wide at scale 1, at z = 0) with a margin
+      const c = 1.3 * 2.7 * 0.74 * (viewW5 / viewW); // Ø 27 mm at the bottle's opener scale
       G = Math.max(3.0, (c * inkW) / Math.max(0.5, -2 * XL - c));
       // opener: centred, sized so the split word runs exactly from the left edge to the right one
       const s0 = (-2 * XL) / (inkW + G);
@@ -231,7 +233,8 @@ function HeroScene({
 export default function Hero() {
   const section = useRef<HTMLElement>(null);
   const drag = useRef<HTMLDivElement>(null);
-  const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
+  // the title bottle wears the straw hat
+  const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6, hat: 1 });
   const stage = useRef<Stage>({ light: 0, drop: 0, wave: 0, tiles: [0, 0, 0, 0], split: 0, mask: 0, p: 0 });
   const flash = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -320,6 +323,9 @@ export default function Hero() {
         .fromTo(st, { split: 0 }, { split: 1, duration: 0.5, ease: "power3.out" }, hit - 0.32)
         .fromTo(pose.current, { spin: -1.4 }, { spin: 0, duration: 1.8, ease: "expo.out" }, 0)
         .fromTo(st, { wave: 0 }, { wave: 1, duration: 0.95, ease: "power2.out" }, hit)
+        // the hat hops on impact and settles back onto the cap
+        .to(pose.current, { hat: 0.8, duration: 0.12, ease: "power2.out" }, hit)
+        .to(pose.current, { hat: 1, duration: 0.45, ease: "power2.inOut" }, hit + 0.12)
         .fromTo(st, { light: 0 }, { light: 1, duration: 0.6, ease: "expo.out" }, hit)
         // the cut: the mask closes from the clip edges onto the letters in one decisive move
         .fromTo(st, { mask: 0 }, { mask: 1, duration: 0.7, ease: "expo.out" }, hit + 0.04)

@@ -37,7 +37,7 @@ export default function Anatomy() {
     if (prefersReducedMotion()) {
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
       setReduced(true);
-      Object.assign(pose.current, { explode: 1, lidOpen: 0.6, spin: 0.5 });
+      Object.assign(pose.current, { explode: 1, topFoil: 0.5, spin: 0.5 });
     }
   }, []);
 
@@ -59,7 +59,8 @@ export default function Anatomy() {
             onUpdate: (self) => {
               const i = Math.min(n - 1, Math.floor(self.progress * n * 0.999 + 0.0001));
               setActive(i);
-              p.lidOpen = i === 0 ? 1 : 0.35;
+              // the first part is the top foil: show it peeling
+              p.topFoil = i === 0 ? 0.85 : 0.3;
             },
           },
         })

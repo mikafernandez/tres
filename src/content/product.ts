@@ -158,6 +158,7 @@ export const editions = {
     {
       id: "blanco",
       name: "Blanco",
+      title: "Mexican Original",
       top: "Speisesalz",
       bottom: "Limettensaft",
       note: "Das Original. Auf diese Sorte sind alle Zahlen gerechnet.",

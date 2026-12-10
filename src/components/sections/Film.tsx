@@ -28,7 +28,8 @@ function ShotGlass() {
 }
 function Lime() {
   return (
-    <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
+    // the wedge reaches y 100: the box is taller than 96 so its rind isn't clipped
+    <svg viewBox="0 0 96 104" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
       <path d="M10 62a38 38 0 0 0 76 0z" />
       <path d="M18 62a30 30 0 0 0 60 0" />
       <path d="M48 62v28M48 62 27 83M48 62l21 21" />
@@ -36,12 +37,13 @@ function Lime() {
   );
 }
 function BottleIcon() {
+  // the miniature: small knurled cap, long neck, round shoulder, label, pushed-in base
   return (
-    <svg viewBox="0 0 64 120" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
-      <rect x="17" y="6" width="30" height="22" rx="2" />
-      <path d="M14 28h36v4c4 4 6 8 6 14v66H8V46c0-6 2-10 6-14z" />
-      <path d="M8 64h48M8 84h48" />
-      <path d="M18 112l4-16h20l4 16" />
+    <svg viewBox="0 0 64 140" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
+      <rect x="22" y="4" width="20" height="18" rx="2" />
+      <path d="M26 22v18c0 6-16 10-16 22v72h44V62c0-12-16-16-16-22V22" />
+      <path d="M10 82h44M10 110h44" />
+      <path d="M22 134c0-8 4-12 10-12s10 4 10 12" />
     </svg>
   );
 }
@@ -137,7 +139,7 @@ export default function Film() {
         scrollTrigger: {
           trigger: el,
           start: "top top",
-          end: "+=420%",
+          end: "+=480%", // the finale got longer; the scenes keep their scroll speed
           pin: "[data-stage]",
           scrub: 1,
           onToggle: (self) => {
@@ -164,10 +166,11 @@ export default function Film() {
       });
       tl.to(caps[2], { autoAlpha: 0, y: -16, duration: 0.35 }, 9.4)
         .to("[data-finale]", { autoAlpha: 1, duration: 0.6 }, 9.6)
-        .to(icons, { x: 0, autoAlpha: 0, scale: 0.7, duration: 1, ease: "power2.in" }, 10.1)
-        .to("[data-bottle-icon]", { autoAlpha: 1, scale: 1, duration: 0.6, ease: "power3.out" }, 10.9)
-        .to("[data-finale-line]", { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 11.1)
-        .to({}, { duration: 0.8 });
+        // the three things hold a moment, then slowly come together into the bottle
+        .to(icons, { x: 0, autoAlpha: 0, scale: 0.7, duration: 1.5, ease: "power2.inOut" }, 10.6)
+        .to("[data-bottle-icon]", { autoAlpha: 1, scale: 1, duration: 0.8, ease: "power3.out" }, 11.9)
+        .to("[data-finale-line]", { autoAlpha: 1, y: 0, duration: 0.8, ease: "power3.out" }, 12.3)
+        .to({}, { duration: 1.2 });
       if (process.env.NODE_ENV !== "production" && Math.abs(tl.duration() - FILM_TOTAL) > 0.01)
         console.warn("[film] timeline length changed; update FILM_TOTAL", tl.duration());
       // gsap.context runs a returned function on revert
