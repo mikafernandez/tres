@@ -57,7 +57,7 @@ export default function Business() {
                 <dl className="mt-8 grid gap-3">
                   {patent.rows.map((r) => (
                     <div key={r.k} className="grid gap-1 sm:grid-cols-[12rem_1fr]">
-                      <dt className="t-cap text-[0.75rem] text-ink-2">{r.k}</dt>
+                      <dt className="t-meta text-[0.92rem] text-ink-2">{r.k}</dt>
                       <dd className="text-[0.98rem]">{r.v}</dd>
                     </div>
                   ))}

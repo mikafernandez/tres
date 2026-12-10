@@ -131,11 +131,11 @@ export default function Editions() {
             </p>
             <dl className="mt-6 grid grid-cols-2 gap-x-6 border-t border-white/15 pt-5">
               <div>
-                <dt className="t-cap text-[0.75rem] text-salt-3">Im Deckel</dt>
+                <dt className="t-meta text-[0.9rem] text-salt-3">Im Deckel</dt>
                 <dd className="t-head mt-1 text-[1.15rem]">{item.top}</dd>
               </div>
               <div>
-                <dt className="t-cap text-[0.75rem] text-salt-3">Im Boden</dt>
+                <dt className="t-meta text-[0.9rem] text-salt-3">Im Boden</dt>
                 <dd className="t-head mt-1 text-[1.15rem]">{item.bottom}</dd>
               </div>
             </dl>

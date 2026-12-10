@@ -59,7 +59,6 @@ export default function Ritual() {
       <div className="mx-auto grid max-w-[1440px] px-5 md:grid-cols-2 md:gap-10 md:px-10">
         {/* sticky stage */}
         <div className="sticky top-16 z-0 h-[42svh] md:top-0 md:order-2 md:h-svh">
-          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(50%_50%_at_50%_50%,rgba(255,154,60,0.16),transparent_70%)]" />
           {webgl && (
             <SceneView active={near} className="pointer-events-none absolute inset-0">
               <RitualScene pose={pose} quality={quality} />

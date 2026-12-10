@@ -172,7 +172,7 @@ export default function Film() {
               data-edge
               aria-hidden
               className="invisible absolute inset-y-0 w-[3px] -translate-x-1/2"
-              style={{ background: s.grade, boxShadow: `0 0 24px 4px ${s.grade}` }}
+              style={{ background: s.grade }}
             />
           </div>
         ))}

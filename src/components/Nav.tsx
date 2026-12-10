@@ -23,7 +23,7 @@ export default function Nav() {
   return (
     <header
       ref={shell}
-      className="group fixed inset-x-0 top-0 z-50 transition-[background-color,backdrop-filter] duration-300 data-scrolled:bg-night/70 data-scrolled:backdrop-blur-md"
+      className="group fixed inset-x-0 top-0 z-50 transition-[background-color] duration-300 data-scrolled:bg-night/92"
     >
       <div
         ref={bar}

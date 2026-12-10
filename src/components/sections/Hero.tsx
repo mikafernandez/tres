@@ -162,7 +162,7 @@ export default function Hero() {
         <p
           data-hero-fade
           aria-hidden
-          className={`t-cap pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 text-[0.72rem] text-salt-3 transition-opacity duration-300 md:bottom-10 ${touched ? "opacity-0" : "opacity-100"}`}
+          className={`t-meta pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 text-[0.9rem] text-salt-3 transition-opacity duration-300 md:bottom-10 ${touched ? "opacity-0" : "opacity-100"}`}
         >
           ← {hero.dragHint} →
         </p>

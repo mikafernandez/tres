@@ -35,10 +35,6 @@ export default function Closing() {
 
   return (
     <section id="liste" aria-labelledby="liste-title" className="relative z-30 overflow-hidden bg-night">
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[radial-gradient(55%_60%_at_25%_100%,rgba(224,164,60,0.22),transparent_70%)]"
-      />
       <div className="relative mx-auto grid max-w-[1440px] gap-16 px-5 py-24 md:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] md:gap-20 md:px-10 md:py-40">
         <div>
           <h2 id="liste-title" className="t-display text-[clamp(2.6rem,6vw,6rem)]">
@@ -53,7 +49,7 @@ export default function Closing() {
               </p>
             ) : (
               <form onSubmit={submit} noValidate>
-                <label htmlFor="waitlist-email" className="t-cap block text-[0.78rem] text-salt-3">
+                <label htmlFor="waitlist-email" className="t-meta block text-[0.95rem] text-salt-2">
                   {preorder.label}
                 </label>
                 <div className="mt-3 flex flex-col gap-3 sm:flex-row">

@@ -87,7 +87,7 @@ export default function Anatomy() {
                 >
                   <div className="flex items-baseline justify-between gap-6">
                     <h3 className="t-head text-[1.35rem] md:text-[1.5rem]">{part.name}</h3>
-                    <span className="t-cap shrink-0 text-[0.78rem] text-tequila">{part.fact}</span>
+                    <span className="t-meta shrink-0 text-[0.95rem] text-tequila">{part.fact}</span>
                   </div>
                   <p
                     className={`t-text mt-2 max-w-[34rem] text-[1rem] text-salt-2 md:grid md:transition-[grid-template-rows,opacity] md:duration-300 ${
