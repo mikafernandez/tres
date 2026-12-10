@@ -63,11 +63,11 @@ function HeroScene({
     }
     if (word.current) {
       word.current.position.set(tx * t, 0.9 + ty * t, -5);
-      word.current.scale.setScalar(THREE.MathUtils.lerp(1, wide ? 0.62 : 0.55, t));
+      word.current.scale.setScalar(THREE.MathUtils.lerp(1, wide ? 0.62 : 0.8, t));
     }
     // opener: the word bends around the bottle like the inside of a drum; it flattens on scroll
     const bend = 1 - t;
-    const R = wide ? 9 : 6.5;
+    const R = wide ? 9 : 4.6;
     letters.current.forEach((m, i) => {
       const v = s.letters[i] ?? 1;
       const bx = (m.userData.baseX as number | undefined) ?? m.position.x;
@@ -87,7 +87,7 @@ function HeroScene({
       <Studio tint="#ffcf8a" dimmer={light} live={live} shadow={false} />
       <Backdrop color="#e0a43c" strength={0.42} z={-6} />
       <group ref={word}>
-        <WordmarkLetters text={brand.wordmark} width={wide ? 19 : 12.5} onReady={onReady} />
+        <WordmarkLetters text={brand.wordmark} width={wide ? 19 : 8.4} onReady={onReady} />
       </group>
       <group ref={rig}>
         <group rotation={[0.08, 0, 0]}>
