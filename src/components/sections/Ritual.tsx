@@ -65,7 +65,7 @@ export default function Ritual() {
               <RitualScene pose={pose} quality={quality} />
             </SceneView>
           )}
-          <ol aria-hidden className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-2 md:bottom-10">
+          <ol aria-hidden className="absolute bottom-10 left-1/2 hidden -translate-x-1/2 gap-2 md:flex">
             {ritual.steps.map((s, i) => (
               <li
                 key={s.verb}

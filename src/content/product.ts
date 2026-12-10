@@ -199,7 +199,7 @@ export const business = {
   title: "Gebaut für die Linie, die es schon gibt.",
   statements: [
     { big: "+1,3 g", rest: "Polypropylen und eine Siegelfolie. Mehr Material kommt nicht dazu." },
-    { big: "Keine", rest: "neuen Schritte an der Abfülllinie. Sie füllt weiter nur Tequila und schraubt zu." },
+    { big: "Gleiche Linie.", rest: "Die Abfülllinie füllt weiter nur Tequila und schraubt zu. Salz und Saft kommen schon befüllt an." },
     { big: "30 mm", rest: "Außendurchmesser wie jede Shotflasche. Gleiche Kartonage, gleicher Regalplatz." },
     { big: "B65D 51/28", rest: "Zum Patent angemeldet am 30. September 2026." },
   ],
