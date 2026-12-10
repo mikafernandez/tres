@@ -10,7 +10,10 @@ const AgeCtx = createContext(false);
 export const useAgeConfirmed = () => useContext(AgeCtx);
 
 /** Runs before the first paint (see layout.tsx), so returning visitors never see the gate flash. */
-export const ageScript = `try{if(localStorage.getItem("${KEY}")==="18")document.documentElement.dataset.age="ok"}catch(e){}` +
+export const ageScript =
+  // "js": the hero copy stays hidden from the first paint until the opener reveals it
+  `document.documentElement.classList.add("js");` +
+  `try{if(localStorage.getItem("${KEY}")==="18")document.documentElement.dataset.age="ok"}catch(e){}` +
   // a reload starts at the opener, not wherever the visitor had scrolled to
   `try{history.scrollRestoration="manual"}catch(e){}`;
 

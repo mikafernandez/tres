@@ -45,6 +45,7 @@ export default function Canvas3D() {
         gl.domElement.addEventListener("webglcontextlost", (e) => {
           e.preventDefault();
           setReady(false);
+          document.documentElement.classList.add("no-3d");
           setWebgl(false);
         });
       }}

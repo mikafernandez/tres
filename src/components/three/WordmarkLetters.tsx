@@ -11,14 +11,13 @@ export type Letter = {
   white: THREE.Mesh;
   /** portrait facet showing the photo, later the clip; its mask closes onto the letter (uCut 0 → 1) */
   cut: THREE.Mesh | null;
-  /** fine light outline over the cut-out letter */
-  edge: THREE.Mesh | null;
+  /** after the cut: the same footage on a letter-sized plane, masked exactly by the glyph */
+  fill: THREE.Mesh | null;
 };
 
 type Glyph = {
   ch: string;
   white: THREE.CanvasTexture;
-  edge: THREE.CanvasTexture | null;
   field: THREE.DataTexture | null;
   photo: THREE.Texture | null;
   photoAspect: number;
@@ -60,6 +59,12 @@ function coverUv(srcAspect: number, planeAspect: number) {
   const repeat =
     srcAspect > planeAspect ? new THREE.Vector2(planeAspect / srcAspect, 1) : new THREE.Vector2(1, srcAspect / planeAspect);
   return { repeat, offset: new THREE.Vector2((1 - repeat.x) / 2, (1 - repeat.y) / 2) };
+}
+
+/** the facet's cover transform, narrowed to the letter's band inside the facet */
+function letterUv(t: THREE.Texture, cover: { repeat: THREE.Vector2; offset: THREE.Vector2 }, g: Glyph) {
+  t.repeat.set((g.u1 - g.u0) * cover.repeat.x, (g.v1 - g.v0) * cover.repeat.y);
+  t.offset.set(g.u0 * cover.repeat.x + cover.offset.x, g.v0 * cover.repeat.y + cover.offset.y);
 }
 
 const cutVertex = /* glsl */ `
@@ -176,22 +181,9 @@ export default function WordmarkLetters({
         const tileH = Math.round(facetHeight / scale);
         // letter centre inside the facet canvas (canvas y runs down; the facet centre sits facetY below the letters)
         const letterMid = tileH / 2 + facetY / scale;
-        let edge: THREE.CanvasTexture | null = null;
         let field: THREE.DataTexture | null = null;
         let photo: THREE.Texture | null = null;
         if (pic) {
-          // outline
-          const ec = document.createElement("canvas");
-          ec.width = cw;
-          ec.height = CH;
-          const ex = ec.getContext("2d")!;
-          setFont(ex);
-          ex.textBaseline = "alphabetic";
-          ex.lineWidth = 3;
-          ex.strokeStyle = "rgba(243,240,231,0.55)";
-          ex.strokeText(ch, 4, CH * 0.86);
-          edge = canvasTexture(ec);
-
           // distance field over the whole facet, the letter where the white letter stands
           const fs = Math.min(0.5, FIELD_MAX / tileH);
           const fw = Math.max(8, Math.round(tileW * fs));
@@ -232,7 +224,6 @@ export default function WordmarkLetters({
         return {
           ch,
           white: canvasTexture(wc),
-          edge,
           field,
           photo,
           photoAspect: pic ? pic.naturalWidth / pic.naturalHeight : 1,
@@ -264,7 +255,6 @@ export default function WordmarkLetters({
     () => () =>
       glyphs.forEach((g) => {
         g.white.dispose();
-        g.edge?.dispose();
         g.field?.dispose();
         g.photo?.dispose();
       }),
@@ -299,9 +289,41 @@ export default function WordmarkLetters({
   );
   useEffect(() => () => cutMats.forEach((m) => m?.dispose()), [cutMats]);
 
+  // the settled letters: footage masked by the exact glyph, nothing around it
+  const fillMats = useMemo(
+    () =>
+      glyphs.map((g) => {
+        if (!g.photo) return null;
+        letterUv(g.photo, coverUv(g.photoAspect, g.fw / g.th), g);
+        // premultiplied, so the anti-aliased glyph edge fades instead of ending in a hard rim
+        const mask = g.white.clone();
+        mask.premultiplyAlpha = true;
+        mask.needsUpdate = true;
+        const m = new THREE.MeshBasicMaterial({
+          map: g.photo,
+          alphaMap: mask,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          opacity: 0,
+        });
+        m.color.setScalar(1.3); // same lift as the end of the cut
+        return m;
+      }),
+    [glyphs],
+  );
+  useEffect(
+    () => () =>
+      fillMats.forEach((m) => {
+        m?.alphaMap?.dispose();
+        m?.dispose();
+      }),
+    [fillMats],
+  );
+
   // one slot per letter, filled by the ref callbacks below
   const letters = useMemo<Letter[]>(
-    () => glyphs.map(() => ({ group: null!, white: null!, cut: null, edge: null })),
+    () => glyphs.map(() => ({ group: null!, white: null!, cut: null, fill: null })),
     [glyphs],
   );
 
@@ -330,11 +352,20 @@ export default function WordmarkLetters({
       v.src = src;
       const tex = new THREE.VideoTexture(v);
       tex.colorSpace = THREE.SRGBColorSpace;
+      // a second texture on the same video: its own uv transform for the letter-sized plane
+      const texLetter = new THREE.VideoTexture(v);
+      texLetter.colorSpace = THREE.SRGBColorSpace;
+      const fillMat = fillMats[i];
       const onPlaying = () => {
-        const { repeat, offset } = coverUv(v.videoWidth / v.videoHeight || 16 / 9, g.fw / g.th);
+        const cover = coverUv(v.videoWidth / v.videoHeight || 16 / 9, g.fw / g.th);
         mat.uniforms.uFill.value = tex;
-        mat.uniforms.uRepeat.value = repeat;
-        mat.uniforms.uOffset.value = offset;
+        mat.uniforms.uRepeat.value = cover.repeat;
+        mat.uniforms.uOffset.value = cover.offset;
+        if (fillMat) {
+          letterUv(texLetter, cover, g);
+          fillMat.map = texLetter;
+          fillMat.needsUpdate = true;
+        }
       };
       v.addEventListener("playing", onPlaying, { once: true });
       v.play().catch(() => {});
@@ -344,16 +375,18 @@ export default function WordmarkLetters({
         v.removeAttribute("src");
         v.load();
         tex.dispose();
+        texLetter.dispose();
       });
     });
     return () => undo.forEach((f) => f());
-  }, [cutMats, glyphs, vkey]);
+  }, [cutMats, fillMats, glyphs, vkey]);
 
   return (
     <group>
       {glyphs.map((g, i) => {
         const slot = letters[i];
         const mat = cutMats[i];
+        const fillMat = fillMats[i];
         return (
           <group
             key={`${g.ch}-${i}`}
@@ -375,6 +408,17 @@ export default function WordmarkLetters({
                 <planeGeometry args={[g.fw, g.th]} />
               </mesh>
             )}
+            {fillMat && (
+              <mesh
+                ref={(m) => {
+                  slot.fill = m;
+                }}
+                material={fillMat}
+                visible={false}
+              >
+                <planeGeometry args={[g.w, g.h]} />
+              </mesh>
+            )}
             <mesh
               ref={(m) => {
                 if (m) slot.white = m;
@@ -383,17 +427,6 @@ export default function WordmarkLetters({
               <planeGeometry args={[g.w, g.h]} />
               <meshBasicMaterial map={g.white} transparent depthWrite={false} toneMapped={false} opacity={0} />
             </mesh>
-            {g.edge && (
-              <mesh
-                ref={(m) => {
-                  slot.edge = m;
-                }}
-                position={[0, 0, 0.005]}
-              >
-                <planeGeometry args={[g.w, g.h]} />
-                <meshBasicMaterial map={g.edge} transparent depthWrite={false} toneMapped={false} opacity={0} />
-              </mesh>
-            )}
           </group>
         );
       })}

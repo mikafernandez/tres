@@ -64,6 +64,15 @@ export default function Film() {
       const videos = gsap.utils.toArray<HTMLVideoElement>("video");
       const icons = gsap.utils.toArray<HTMLElement>("[data-icon]");
 
+      // large screens get the 1080p upscales; phones keep the lighter 720p clips
+      if (window.matchMedia("(min-width: 1024px)").matches) {
+        videos.forEach((v) => {
+          const id = v.dataset.scene;
+          if (!id) return;
+          v.src = `/scenes/${id}-hd.mp4`;
+          v.load();
+        });
+      }
       gsap.set(scenes.slice(1), { clipPath: "inset(0% 0% 0% 100%)" });
       gsap.set(caps.slice(1), { autoAlpha: 0, y: 24 });
       gsap.set("[data-bar]", { scaleY: 0 });
@@ -211,6 +220,7 @@ export default function Film() {
                 playsInline
                 preload={i === 0 ? "auto" : "metadata"}
                 poster={s.image}
+                data-scene={s.id}
                 aria-hidden
               >
                 <source src={`/scenes/${s.id}.mp4`} type="video/mp4" />

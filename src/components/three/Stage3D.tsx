@@ -26,7 +26,12 @@ export default function Stage3D() {
   const { webgl, setWebgl } = useRuntime();
   if (!webgl) return null;
   return (
-    <WebGLBoundary onError={() => setWebgl(false)}>
+    <WebGLBoundary
+      onError={() => {
+        document.documentElement.classList.add("no-3d");
+        setWebgl(false);
+      }}
+    >
       <Canvas3D />
     </WebGLBoundary>
   );

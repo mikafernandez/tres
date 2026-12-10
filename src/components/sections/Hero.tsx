@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { PerspectiveCamera } from "@react-three/drei";
+import { PerspectiveCamera, Preload } from "@react-three/drei";
 import { brand, hero } from "@/content/product";
 import { gsap, prefersReducedMotion, resortTriggers } from "@/lib/gsap";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
@@ -90,13 +90,27 @@ function HeroScene({
       m.opacity = Math.pow(1 - s.wave, 1.6) * 0.85;
     }
     if (word.current) {
-      word.current.position.set(tx * t, wide ? 0.9 + ty * t : THREE.MathUtils.lerp(3.05, 3.4, t), -5);
-      word.current.scale.setScalar(THREE.MathUtils.lerp(1, wide ? 0.62 : 0.8, t));
+      if (wide) {
+        // hero frame: the word moves to the top left, the bottle to the right
+        const viewW5 = viewW * (26 / 21); // the word sits at z = -5, 26 units from the camera
+        const viewH5 = 2 * 26 * Math.tan(THREE.MathUtils.degToRad(15));
+        const wordW = 15.5 + 3 * 1.1; // letters + tracking, closed up
+        const ws = (viewW5 * 0.42) / wordW;
+        // flush with the page content: max-w 1440 px container, 40 px padding
+        const leftPx = Math.max(0, (size.width - 1440) / 2) + 40;
+        const wx = (leftPx / size.width - 0.5) * viewW5 + (wordW * ws) / 2;
+        const wy = viewH5 / 2 - viewH5 * 0.29 + 0.2; // a little clear of the navigation
+        word.current.position.set(THREE.MathUtils.lerp(0, wx, t), THREE.MathUtils.lerp(0.9, wy, t), -5);
+        word.current.scale.setScalar(THREE.MathUtils.lerp(1, ws, t));
+      } else {
+        word.current.position.set(0, THREE.MathUtils.lerp(3.05, 3.4, t), -5);
+        word.current.scale.setScalar(THREE.MathUtils.lerp(1, 0.8, t));
+      }
     }
 
     const settled = THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
     // the falling bottle pushes "TR" and "ES" apart and lands in the gap (desktop; on phones the word sits above it)
-    const gap = wide ? 3.0 * s.split : 0;
+    const gap = wide ? 3.0 * s.split * (1 - t) : 0;
     const half = (letters.current.length - 1) / 2;
     letters.current.forEach((L, i) => {
       if (!L.group || !L.white) return;
@@ -108,8 +122,14 @@ function HeroScene({
         const u = (L.cut.material as THREE.ShaderMaterial).uniforms;
         u.uCut.value = s.mask;
         u.uOpacity.value = facet * settled;
+        // once cut, the letter-sized plane takes over: no facet edges left to show
+        const done = s.mask >= 0.999;
+        L.cut.visible = !done;
+        if (L.fill) {
+          L.fill.visible = done;
+          (L.fill.material as THREE.MeshBasicMaterial).opacity = settled;
+        }
         whiteMat.opacity = facet * (1 - s.mask) * settled;
-        if (L.edge) (L.edge.material as THREE.MeshBasicMaterial).opacity = s.mask * settled;
       } else {
         // without photos the plain letter is all there is
         whiteMat.opacity = Math.max(s.mask, facet) * settled;
@@ -120,6 +140,8 @@ function HeroScene({
   return (
     <>
       <PerspectiveCamera makeDefault fov={30} position={[0, 0.2, 21]} />
+      {/* compile every material now, not in the first frame the falling bottle is seen */}
+      <Preload all />
       <Studio tint="#ffcf8a" dimmer={light} live={live} shadow={false} />
       <Backdrop color="#e0a43c" strength={0.42} z={-6} />
       <group ref={root}>

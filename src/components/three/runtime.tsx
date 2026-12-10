@@ -41,7 +41,9 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // detection only runs in the browser, after hydration
     /* eslint-disable react-hooks/set-state-in-effect */
-    setWebgl(detectWebGL());
+    const ok = detectWebGL();
+    setWebgl(ok);
+    if (!ok) document.documentElement.classList.add("no-3d");
     if (window.matchMedia("(pointer: coarse)").matches) setQuality("low");
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);

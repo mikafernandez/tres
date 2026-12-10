@@ -36,6 +36,8 @@
 }
 
 html {
+  /* locking the scroll (age gate, opener) must not change the width: no reflow, no canvas resize */
+  scrollbar-gutter: stable;
   background: var(--color-night);
   color: var(--color-salt);
   -webkit-font-smoothing: antialiased;
@@ -80,6 +82,19 @@ html:not([data-age="ok"]) {
 
 html.scroll-locked {
   overflow: hidden;
+}
+
+/* the hero copy belongs to the second frame: hidden from the first paint while the
+   opener plays; shown at once without motion or without 3D */
+html.js:not(.no-3d) [data-copy] > *,
+html.js:not(.no-3d) [data-opener-hint],
+html.js:not(.no-3d) [data-opener] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.js [data-copy] > * {
+    opacity: 1;
+  }
 }
 
 /* ---------- type ---------- */
