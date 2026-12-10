@@ -1,35 +1,98 @@
 "use client";
+ 
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
-import { hero } from "@/content/product";
-import { gsap, SplitText, prefersReducedMotion } from "@/lib/gsap";
+import { brand, hero } from "@/content/product";
+import { gsap, ScrollTrigger, prefersReducedMotion } from "@/lib/gsap";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
-import Wordmark3D from "@/components/three/Wordmark3D";
 import Backdrop from "@/components/three/Backdrop";
+import WordmarkLetters from "@/components/three/WordmarkLetters";
 import BottleStage from "@/components/BottleStage";
 
-function HeroScene({ pose, quality }: { pose: React.RefObject<BottlePose>; quality: "high" | "low" }) {
-  const group = useRef<THREE.Group>(null);
-  useEffect(() => {
-    if (!group.current || prefersReducedMotion()) return;
-    // the one staged entrance of the page: the bottle rises into the light
-    const t = gsap.fromTo(group.current.position, { y: -2.2 }, { y: 0, duration: 1.4, ease: "expo.out", delay: 0.15 });
-    return () => {
-      t.kill();
-    };
+/** Values the DOM side animates and the 3D side reads every frame. */
+type Stage = {
+  light: number; // 0 dark … 1 lit (drives the light sweep)
+  rise: number; // 0 … 1 bottle rises into place
+  letters: number[]; // 0 … 1 per letter
+  p: number; // scroll progress opener → hero, 0 … 1
+};
+
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+function HeroScene({
+  pose,
+  stage,
+  quality,
+  live,
+}: {
+  pose: React.RefObject<BottlePose>;
+  stage: React.RefObject<Stage>;
+  quality: "high" | "low";
+  live: boolean;
+}) {
+  const rig = useRef<THREE.Group>(null);
+  const word = useRef<THREE.Group>(null);
+  const letters = useRef<THREE.Mesh[]>([]);
+  const light = useRef(0);
+  const p = useRef(0);
+  const size = useThree((s) => s.size);
+  const wide = size.width / size.height > 1.05;
+  const onReady = useCallback((m: THREE.Mesh[]) => {
+    letters.current = m;
   }, []);
+
+  useFrame((_, dt) => {
+    const s = stage.current;
+    if (!s) return;
+    light.current = s.light;
+    p.current = THREE.MathUtils.damp(p.current, s.p, 8, Math.min(dt, 1 / 20));
+    const t = ease(p.current);
+    // visible width at the bottle's depth (camera z 21, fov 30)
+    const viewW = 2 * 21 * Math.tan(THREE.MathUtils.degToRad(15)) * (size.width / size.height);
+    const tx = wide ? viewW * 0.22 : 0;
+    const ty = wide ? 0 : 2.7;
+
+    if (rig.current) {
+      rig.current.position.set(tx * t, THREE.MathUtils.lerp(-0.9, 0, s.rise) + 0.45 * (1 - t) + ty * t, 0);
+      rig.current.scale.setScalar(THREE.MathUtils.lerp(wide ? 0.94 : 0.8, wide ? 0.92 : 0.5, t));
+    }
+    if (word.current) {
+      word.current.position.set(tx * t, 0.9 + ty * t, -5);
+      word.current.scale.setScalar(THREE.MathUtils.lerp(1, wide ? 0.62 : 0.55, t));
+    }
+    // opener: the word bends around the bottle like the inside of a drum; it flattens on scroll
+    const bend = 1 - t;
+    const R = wide ? 9 : 6.5;
+    letters.current.forEach((m, i) => {
+      const v = s.letters[i] ?? 1;
+      const bx = (m.userData.baseX as number | undefined) ?? m.position.x;
+      const a = (bx / R) * bend;
+      m.position.x = THREE.MathUtils.lerp(bx, R * Math.sin(a), bend);
+      m.position.z = R * (1 - Math.cos(a));
+      m.rotation.y = -a;
+      m.position.y = THREE.MathUtils.lerp(-1.4, 0, v);
+      m.rotation.x = THREE.MathUtils.lerp(0.9, 0, v);
+      (m.material as THREE.MeshBasicMaterial).opacity = v * THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
+    });
+  });
+
   return (
     <>
       <PerspectiveCamera makeDefault fov={30} position={[0, 0.2, 21]} />
-      <Studio tint="#ffcf8a" floor={-3.75} />
+      <Studio tint="#ffcf8a" dimmer={light} live={live} shadow={false} />
       <Backdrop color="#e0a43c" strength={0.42} z={-6} />
-      <Wordmark3D text="TRES" width={15} z={-5} y={0.9} opacity={0.9} />
-      <group ref={group} rotation={[0.08, 0, 0]}>
-        <Bottle pose={pose} quality={quality} />
+      <group ref={word}>
+        <WordmarkLetters text={brand.wordmark} width={wide ? 19 : 12.5} onReady={onReady} />
+      </group>
+      <group ref={rig}>
+        <group rotation={[0.08, 0, 0]}>
+          <Bottle pose={pose} quality={quality} />
+        </group>
       </group>
     </>
   );
@@ -37,35 +100,67 @@ function HeroScene({ pose, quality }: { pose: React.RefObject<BottlePose>; quali
 
 export default function Hero() {
   const section = useRef<HTMLElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.2 });
+  const drag = useRef<HTMLDivElement>(null);
+  const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
+  const stage = useRef<Stage>({ light: 0, rise: 0, letters: [0, 0, 0, 0], p: 0 });
   const near = useNearViewport(section, "20% 0px");
   const { webgl, quality } = useRuntime();
   const [touched, setTouched] = useState(false);
+  const [live, setLive] = useState(true);
+  const [reduced, setReduced] = useState(false);
+  const animated = webgl === true && !reduced;
 
-  // headline: lines rise from behind a mask, once
+  // intro: the light comes on with a sweep, the bottle rises and turns, the letters stand up
   useEffect(() => {
-    const el = title.current;
-    if (!el || prefersReducedMotion()) {
+    const st = stage.current;
+    if (prefersReducedMotion()) {
+      /* eslint-disable-next-line react-hooks/set-state-in-effect */
+      setReduced(true);
+      Object.assign(st, { light: 1, rise: 1, letters: [1, 1, 1, 1], p: 1 });
       pose.current.spin = 0;
-      return;
+      setLive(false);
     }
-    // context.revert() restores inline styles, so StrictMode's double run starts clean
-    const ctx = gsap.context(() => {
-      const split = SplitText.create(el, { type: "lines", mask: "lines" });
-      gsap
-        .timeline({ delay: 0.2 })
-        .from(split.lines, { yPercent: 110, duration: 0.9, ease: "expo.out", stagger: 0.09 })
-        .from("[data-hero-fade]", { opacity: 0, y: 12, duration: 0.6, ease: "power3.out", stagger: 0.06 }, "-=0.5");
-    }, section);
-    pose.current.spin = 0;
-    return () => ctx.revert();
   }, []);
+
+  useEffect(() => {
+    if (!animated) return;
+    const st = stage.current;
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ delay: 0.25, onComplete: () => setLive(false) });
+      tl.fromTo(st, { light: 0 }, { light: 1, duration: 2.2, ease: "power2.inOut" }, 0)
+        .fromTo(st, { rise: 0 }, { rise: 1, duration: 2.0, ease: "expo.out" }, 0.25)
+        .fromTo(pose.current, { spin: -2.6 }, { spin: 0, duration: 2.6, ease: "expo.out" }, 0.25);
+      st.letters.forEach((_, i) => {
+        tl.fromTo(st.letters, { [i]: 0 }, { [i]: 1, duration: 1.3, ease: "expo.out" }, 0.75 + i * 0.11);
+      });
+      tl.fromTo("[data-opener]", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.1 }, 1.6);
+
+      // scroll: opener → hero
+      gsap
+        .timeline({
+          scrollTrigger: {
+            trigger: section.current,
+            start: "top top",
+            end: "bottom bottom",
+            scrub: 0.8,
+            onUpdate: (self) => {
+              st.p = self.progress;
+            },
+          },
+        })
+        // opacity only: the headline stays in the accessibility tree the whole time
+        .fromTo("[data-copy] > *", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.07, ease: "power2.out" }, 0.35)
+        .fromTo("[data-copy-actions]", { pointerEvents: "none" }, { pointerEvents: "auto", duration: 0.01 }, 0.6)
+        .to("[data-opener-wrap]", { autoAlpha: 0, y: -16, duration: 0.2 }, 0)
+        .to({}, { duration: 0.3 });
+    }, section);
+    document.fonts?.ready.then(() => ScrollTrigger.refresh());
+    return () => ctx.revert();
+  }, [animated]);
 
   // drag to rotate, with inertia; arrows rotate in 15° steps
   useEffect(() => {
-    const el = stage.current;
+    const el = drag.current;
     if (!el || !webgl) return;
     const p = pose.current;
     let dragging = false;
@@ -93,7 +188,7 @@ export default function Hero() {
     const move = (e: PointerEvent) => {
       if (!dragging || e.pointerId !== pointer) return;
       const now = performance.now();
-      const d = ((e.clientX - lastX) / Math.max(260, el.clientWidth)) * Math.PI * 2;
+      const d = ((e.clientX - lastX) / Math.max(260, el.clientWidth * 0.6)) * Math.PI * 2;
       p.spin += d;
       vel = d / Math.max(1, now - lastT);
       lastX = e.clientX;
@@ -127,64 +222,59 @@ export default function Hero() {
   }, [webgl]);
 
   return (
-    <section
-      id="top"
-      ref={section}
-      className="relative isolate flex min-h-[640px] flex-col overflow-hidden bg-night md:h-svh md:min-h-[720px] md:justify-end"
-    >
-      {/* warm pool of light behind the bottle */}
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 bg-[radial-gradient(60%_55%_at_70%_45%,rgba(224,164,60,0.20),transparent_70%)] max-md:bg-[radial-gradient(80%_45%_at_50%_30%,rgba(224,164,60,0.22),transparent_70%)]"
-      />
-
-      {/* 3D stage: right half on desktop, top on phones */}
-      <div className="relative h-[62svh] min-h-[400px] w-full md:absolute md:inset-y-0 md:right-0 md:h-auto md:w-[56%]">
-        {webgl !== true && (
-          <div className="absolute inset-0">
+    <section id="top" ref={section} aria-label={brand.name} className={`relative bg-night ${animated ? "h-[210svh]" : ""}`}>
+      <div className="sticky top-0 z-30 flex h-svh min-h-[600px] flex-col justify-end overflow-hidden">
+        {webgl !== true ? (
+          <div className="absolute inset-x-0 top-0 h-[60svh] md:inset-y-0 md:right-0 md:left-auto md:h-auto md:w-[56%]">
             <BottleStage theme="night" className="h-full w-full" fill={0.72} label="TRES-Flasche drehen" />
           </div>
-        )}
-        {webgl && (
+        ) : (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
-              <HeroScene pose={pose} quality={quality} />
+              <HeroScene pose={pose} stage={stage} quality={quality} live={live} />
             </SceneView>
             <div
-              ref={stage}
+              ref={drag}
               role="img"
               aria-label="TRES-Flasche in 3D. Ziehen oder Pfeiltasten zum Drehen."
               tabIndex={0}
-              className="absolute inset-0 cursor-grab touch-pan-y active:cursor-grabbing"
+              className="absolute inset-0 z-10 cursor-grab touch-pan-y active:cursor-grabbing"
             />
           </>
         )}
-        <p
-          data-hero-fade
-          aria-hidden
-          className={`t-meta pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 text-[0.9rem] text-salt-3 transition-opacity duration-300 md:bottom-10 ${touched ? "opacity-0" : "opacity-100"}`}
-        >
-          ← {hero.dragHint} →
-        </p>
-      </div>
 
-      {/* copy */}
-      <div className="relative z-30 mx-auto w-full max-w-[1440px] px-5 pb-14 md:px-10 md:pb-20">
-        <div className="max-w-[46rem]">
-          <h1 ref={title} className="t-display text-[clamp(2.6rem,4.7vw,4.9rem)]">
-            <span className="block">{hero.lines[0]}</span>
-            <span className="block text-tequila">{hero.lines[1]}</span>
-          </h1>
-          <p data-hero-fade className="t-text mt-6 max-w-[34rem] text-salt-2">
-            {hero.lede}
-          </p>
-          <div data-hero-fade className="mt-8 flex flex-wrap gap-3">
-            <a href="#liste" className="btn">
-              {hero.cta}
-            </a>
-            <a href="#business" className="btn btn-ghost">
-              {hero.ctaSecondary}
-            </a>
+        {/* opener: brand and product only */}
+        {animated && (
+          <div
+            data-opener-wrap
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-4 pb-10 text-center md:pb-12"
+          >
+            <p data-opener className="t-head invisible text-[clamp(1.05rem,1.6vw,1.4rem)] text-salt-2">
+              {brand.claim}
+            </p>
+            <p data-opener className="t-meta invisible flex flex-col items-center gap-2 text-[0.9rem] text-salt-3">
+              {touched ? "Weiter nach unten" : hero.dragHint}
+              <span aria-hidden className="block h-8 w-px bg-gradient-to-b from-salt-3 to-transparent" />
+            </p>
+          </div>
+        )}
+
+        {/* hero copy, arrives while scrolling */}
+        <div className="relative z-30 mx-auto w-full max-w-[1440px] px-5 pb-12 md:px-10 md:pb-20">
+          <div data-copy className="max-w-[46rem]">
+            <h1 className="t-display text-[clamp(2.5rem,4.7vw,4.9rem)]">
+              <span className="block">{hero.lines[0]}</span>
+              <span className="block text-tequila">{hero.lines[1]}</span>
+            </h1>
+            <p className="t-text mt-6 max-w-[34rem] text-salt-2">{hero.lede}</p>
+            <div data-copy-actions className="mt-8 flex flex-wrap gap-3">
+              <a href="#liste" className="btn">
+                {hero.cta}
+              </a>
+              <a href="#business" className="btn btn-ghost">
+                {hero.ctaSecondary}
+              </a>
+            </div>
           </div>
         </div>
       </div>
