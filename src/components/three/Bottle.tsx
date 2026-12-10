@@ -292,7 +292,8 @@ export default function Bottle({ pose, quality = "high", glass = "pet", edition 
             </mesh>
 
             {/* label band */}
-            <mesh position={[0, ((MM.labelTop + MM.labelBottom) / 2) * U, 0]}>
+            {/* turned a quarter so the front "TRES" (drawn at u = 0.25) faces the camera at spin 0 */}
+            <mesh position={[0, ((MM.labelTop + MM.labelBottom) / 2) * U, 0]} rotation={[0, -Math.PI / 2, 0]}>
               <cylinderGeometry
                 args={[(MM.bodyR + 0.06) * U, (MM.bodyR + 0.06) * U, (MM.labelTop - MM.labelBottom) * U, 96, 1, true]}
               />
