@@ -1,33 +1,125 @@
 "use client";
- 
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
+import { signedField } from "./sdf";
 
-type Glyph = { ch: string; tex: THREE.CanvasTexture; w: number; x: number };
+export type Letter = {
+  /** positions the letter */
+  group: THREE.Group;
+  /** the letter in plain white (the only layer without photos) */
+  white: THREE.Mesh;
+  /** portrait facet showing the photo, later the clip; its mask closes onto the letter (uCut 0 → 1) */
+  cut: THREE.Mesh | null;
+  /** fine light outline over the cut-out letter */
+  edge: THREE.Mesh | null;
+};
+
+type Glyph = {
+  ch: string;
+  white: THREE.CanvasTexture;
+  edge: THREE.CanvasTexture | null;
+  field: THREE.DataTexture | null;
+  photo: THREE.Texture | null;
+  photoAspect: number;
+  w: number; // plane width (scene units)
+  h: number; // letter plane height
+  th: number; // facet height
+  x: number;
+};
 
 const PX = 600; // font size in canvas pixels
-const CH = 640; // canvas height
+const CH = 640; // letter canvas height
+const PORTRAIT = 1.55; // facet height : width
+const FIELD_SCALE = 0.5; // distance field resolution relative to the facet canvas
 
-/** The wordmark as one plane per letter, so each letter can be animated.
- *  Sized so the whole word is `width` units wide, centred on x = 0. */
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function canvasTexture(c: HTMLCanvasElement) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** uv transform so a source of `srcAspect` covers a plane of `planeAspect` */
+function coverUv(srcAspect: number, planeAspect: number) {
+  const repeat =
+    srcAspect > planeAspect ? new THREE.Vector2(planeAspect / srcAspect, 1) : new THREE.Vector2(1, srcAspect / planeAspect);
+  return { repeat, offset: new THREE.Vector2((1 - repeat.x) / 2, (1 - repeat.y) / 2) };
+}
+
+const cutVertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const cutFragment = /* glsl */ `
+  uniform sampler2D uFill;
+  uniform sampler2D uField;
+  uniform vec2 uRepeat;
+  uniform vec2 uOffset;
+  uniform float uCut;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    vec4 fill = texture2D(uFill, vUv * uRepeat + uOffset);
+    float d = texture2D(uField, vUv).r;
+    // the visible area shrinks from the whole facet (threshold 0) onto the letter (0.5)
+    float t = mix(-0.02, 0.5, uCut);
+    float w = max(fwidth(d) * 1.2, 0.0015);
+    float a = smoothstep(t - w, t + w, d);
+    // a darkened photo behind the white letter, a bright one once it is cut out
+    vec3 col = fill.rgb * mix(0.62, 1.3, uCut);
+    gl_FragColor = vec4(col, a * uOpacity);
+    #include <colorspace_fragment>
+  }
+`;
+
+/** The wordmark as one group per letter. With `images` every letter first stands
+ *  in front of its own portrait photo; `uCut` then cuts the photo to the letter's
+ *  shape without distorting it. With `videos`, a clip replaces the photo once it plays.
+ *  Sized so the whole word is `width` units wide (plus `gap` in the middle), centred on x = 0. */
 export default function WordmarkLetters({
   text = "TRES",
   width = 15,
+  gap = 0,
   color = "#f3f0e7",
+  images,
+  videos,
   onReady,
 }: {
   text?: string;
   width?: number;
+  /** extra space between the two halves of the word */
+  gap?: number;
   color?: string;
-  onReady?: (meshes: THREE.Mesh[]) => void;
+  images?: string[];
+  /** optional looping clips that replace the photo fill once they play */
+  videos?: string[];
+  onReady?: (letters: Letter[]) => void;
 }) {
   const [glyphs, setGlyphs] = useState<Glyph[]>([]);
-  const [meshes] = useState<THREE.Mesh[]>([]);
+  const key = images?.join("|") ?? "";
+  const vkey = videos?.join("|") ?? "";
 
   useEffect(() => {
     let alive = true;
-    const build = () => {
+    const list = key ? key.split("|") : [];
+    const build = async () => {
+      const pics = await Promise.all(list.map(loadImage));
+      if (!alive) return;
       const family = getComputedStyle(document.body).fontFamily;
       const probe = document.createElement("canvas").getContext("2d");
       if (!probe) return;
@@ -36,60 +128,237 @@ export default function WordmarkLetters({
         ctx.font = `900 ${PX}px ${family}`;
       };
       setFont(probe);
-      const adv = [...text].map((ch) => probe.measureText(ch).width);
+      const chars = [...text];
+      const adv = chars.map((ch) => probe.measureText(ch).width);
       const total = adv.reduce((a, b) => a + b, 0);
-      let cursor = -total / 2;
-      const out = [...text].map((ch, i) => {
-        const c = document.createElement("canvas");
-        c.width = Math.ceil(adv[i]) + 8;
-        c.height = CH;
-        const ctx = c.getContext("2d")!;
-        setFont(ctx);
-        ctx.fillStyle = color;
-        ctx.textBaseline = "alphabetic";
-        ctx.fillText(ch, 4, CH * 0.86);
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 8;
-        const g = { ch, tex, w: c.width, x: cursor + adv[i] / 2 };
-        cursor += adv[i];
-        return g;
-      });
-      if (!alive) return;
       const scale = width / total;
-      setGlyphs(out.map((g) => ({ ...g, w: g.w * scale, x: g.x * scale })));
+      const half = (chars.length - 1) / 2;
+      let cursor = -total / 2;
+
+      const out = chars.map((ch, i) => {
+        const cw = Math.ceil(adv[i]) + 8;
+        const pic = pics[i] ?? null;
+        const x = (cursor + adv[i] / 2) * scale + (i < half ? -gap / 2 : gap / 2);
+        cursor += adv[i];
+
+        // the plain white letter
+        const wc = document.createElement("canvas");
+        wc.width = cw;
+        wc.height = CH;
+        const wx = wc.getContext("2d")!;
+        setFont(wx);
+        wx.textBaseline = "alphabetic";
+        wx.fillStyle = color;
+        wx.fillText(ch, 4, CH * 0.86);
+
+        const tileH = Math.round(cw * PORTRAIT);
+        let edge: THREE.CanvasTexture | null = null;
+        let field: THREE.DataTexture | null = null;
+        let photo: THREE.Texture | null = null;
+        if (pic) {
+          // outline
+          const ec = document.createElement("canvas");
+          ec.width = cw;
+          ec.height = CH;
+          const ex = ec.getContext("2d")!;
+          setFont(ex);
+          ex.textBaseline = "alphabetic";
+          ex.lineWidth = 3;
+          ex.strokeStyle = "rgba(243,240,231,0.55)";
+          ex.strokeText(ch, 4, CH * 0.86);
+          edge = canvasTexture(ec);
+
+          // distance field over the whole facet, the letter where the white letter stands
+          const fw = Math.max(8, Math.round(cw * FIELD_SCALE));
+          const fh = Math.max(8, Math.round(tileH * FIELD_SCALE));
+          const mc = document.createElement("canvas");
+          mc.width = fw;
+          mc.height = fh;
+          const mx = mc.getContext("2d", { willReadFrequently: true })!;
+          mx.scale(FIELD_SCALE, FIELD_SCALE);
+          setFont(mx);
+          mx.textBaseline = "alphabetic";
+          mx.fillStyle = "#fff";
+          mx.fillText(ch, 4, (tileH - CH) / 2 + CH * 0.86);
+          const px = mx.getImageData(0, 0, fw, fh).data;
+          const inside = new Uint8Array(fw * fh);
+          for (let k = 0; k < fw * fh; k++) inside[k] = px[k * 4 + 3] > 127 ? 1 : 0;
+          const sdf = signedField(inside, fw, fh);
+          // canvas rows run top-down, texture rows bottom-up
+          const data = new Uint8Array(fw * fh * 4);
+          for (let y = 0; y < fh; y++)
+            for (let xx = 0; xx < fw; xx++) {
+              const v = Math.round(sdf[(fh - 1 - y) * fw + xx] * 255);
+              const o = (y * fw + xx) * 4;
+              data[o] = data[o + 1] = data[o + 2] = v;
+              data[o + 3] = 255;
+            }
+          field = new THREE.DataTexture(data, fw, fh, THREE.RGBAFormat);
+          field.magFilter = THREE.LinearFilter;
+          field.minFilter = THREE.LinearFilter;
+          field.needsUpdate = true;
+
+          photo = new THREE.Texture(pic);
+          photo.colorSpace = THREE.SRGBColorSpace;
+          photo.anisotropy = 8;
+          photo.needsUpdate = true;
+        }
+
+        return {
+          ch,
+          white: canvasTexture(wc),
+          edge,
+          field,
+          photo,
+          photoAspect: pic ? pic.naturalWidth / pic.naturalHeight : 1,
+          w: cw * scale,
+          h: CH * scale,
+          th: tileH * scale,
+          x,
+        };
+      });
+      if (alive) setGlyphs(out);
     };
     build();
-    document.fonts?.ready.then(build);
+    document.fonts?.ready.then(() => {
+      if (alive) build();
+    });
     return () => {
       alive = false;
     };
-  }, [text, width, color]);
+  }, [text, width, gap, color, key]);
 
-  // free the previous set of letter textures whenever they are rebuilt or unmounted
-  useEffect(() => () => glyphs.forEach((g) => g.tex.dispose()), [glyphs]);
+  // free the previous set of textures whenever they are rebuilt or unmounted
+  useEffect(
+    () => () =>
+      glyphs.forEach((g) => {
+        g.white.dispose();
+        g.edge?.dispose();
+        g.field?.dispose();
+        g.photo?.dispose();
+      }),
+    [glyphs],
+  );
+
+  // one material per facet, built once per glyph set
+  const cutMats = useMemo(
+    () =>
+      glyphs.map((g) => {
+        if (!g.photo || !g.field) return null;
+        const { repeat, offset } = coverUv(g.photoAspect, g.w / g.th);
+        return new THREE.ShaderMaterial({
+          vertexShader: cutVertex,
+          fragmentShader: cutFragment,
+          transparent: true,
+          depthWrite: false,
+          uniforms: {
+            uFill: { value: g.photo },
+            uField: { value: g.field },
+            uRepeat: { value: repeat },
+            uOffset: { value: offset },
+            uCut: { value: 0 },
+            uOpacity: { value: 0 },
+          },
+        });
+      }),
+    [glyphs],
+  );
+  useEffect(() => () => cutMats.forEach((m) => m?.dispose()), [cutMats]);
+
+  // one slot per letter, filled by the ref callbacks below
+  const letters = useMemo<Letter[]>(
+    () => glyphs.map(() => ({ group: null!, white: null!, cut: null, edge: null })),
+    [glyphs],
+  );
 
   useEffect(() => {
-    if (glyphs.length && meshes.length >= glyphs.length) onReady?.(meshes.slice(0, glyphs.length));
-  }, [glyphs, meshes, onReady]);
+    if (letters.length && letters.every((l) => l.group && l.white)) onReady?.(letters);
+  }, [letters, onReady]);
+
+  // clips as fill: muted inline loops, swapped in only once they actually play,
+  // so a device that refuses autoplay keeps the photo
+  useEffect(() => {
+    const list = vkey ? vkey.split("|") : [];
+    if (!list.length) return;
+    const undo: (() => void)[] = [];
+    cutMats.forEach((mat, i) => {
+      const g = glyphs[i];
+      const src = list[i];
+      if (!mat || !g || !src) return;
+      const v = document.createElement("video");
+      v.muted = true;
+      v.defaultMuted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.setAttribute("muted", "");
+      v.setAttribute("playsinline", "");
+      v.preload = "auto";
+      v.src = src;
+      const tex = new THREE.VideoTexture(v);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const onPlaying = () => {
+        const { repeat, offset } = coverUv(v.videoWidth / v.videoHeight || 16 / 9, g.w / g.th);
+        mat.uniforms.uFill.value = tex;
+        mat.uniforms.uRepeat.value = repeat;
+        mat.uniforms.uOffset.value = offset;
+      };
+      v.addEventListener("playing", onPlaying, { once: true });
+      v.play().catch(() => {});
+      undo.push(() => {
+        v.removeEventListener("playing", onPlaying);
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+        tex.dispose();
+      });
+    });
+    return () => undo.forEach((f) => f());
+  }, [cutMats, glyphs, vkey]);
 
   return (
     <group>
       {glyphs.map((g, i) => {
-        const h = (g.w / (g.tex.image as HTMLCanvasElement).width) * CH;
+        const slot = letters[i];
+        const mat = cutMats[i];
         return (
-          <mesh
+          <group
             key={`${g.ch}-${i}`}
             ref={(m) => {
-              if (!m) return;
-              meshes[i] = m;
-              m.userData.baseX = g.x; // flat position; callers may bend the word around it
+              if (m) slot.group = m;
             }}
             position={[g.x, 0, 0]}
           >
-            <planeGeometry args={[g.w, h]} />
-            <meshBasicMaterial map={g.tex} transparent depthWrite={false} toneMapped={false} opacity={0} />
-          </mesh>
+            {mat && (
+              <mesh
+                ref={(m) => {
+                  slot.cut = m;
+                }}
+                material={mat}
+                position={[0, 0, -0.01]}
+              >
+                <planeGeometry args={[g.w, g.th]} />
+              </mesh>
+            )}
+            <mesh
+              ref={(m) => {
+                if (m) slot.white = m;
+              }}
+            >
+              <planeGeometry args={[g.w, g.h]} />
+              <meshBasicMaterial map={g.white} transparent depthWrite={false} toneMapped={false} opacity={0} />
+            </mesh>
+            {g.edge && (
+              <mesh
+                ref={(m) => {
+                  slot.edge = m;
+                }}
+                position={[0, 0, 0.005]}
+              >
+                <planeGeometry args={[g.w, g.h]} />
+                <meshBasicMaterial map={g.edge} transparent depthWrite={false} toneMapped={false} opacity={0} />
+              </mesh>
+            )}
+          </group>
         );
       })}
     </group>

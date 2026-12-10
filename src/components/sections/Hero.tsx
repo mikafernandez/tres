@@ -11,41 +11,55 @@ import { SceneView, useNearViewport, useRuntime } from "@/components/three/runti
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
 import Backdrop from "@/components/three/Backdrop";
-import WordmarkLetters from "@/components/three/WordmarkLetters";
+import WordmarkLetters, { type Letter } from "@/components/three/WordmarkLetters";
 import BottleStage from "@/components/BottleStage";
 import { useAgeConfirmed } from "@/components/AgeGate";
 
 /** Values the DOM side animates and the 3D side reads every frame. */
 type Stage = {
   light: number; // 0 dark … 1 lit (drives the light sweep)
-  rise: number; // 0 … 1 bottle rises into place
-  letters: number[]; // 0 … 1 per letter
+  drop: number; // 0 above the frame … 1 landed
+  wave: number; // shockwave on the floor, 0 … 1
+  tiles: number[]; // 0 … 1 per photo facet (the quick cuts)
+  mask: number; // 0 facets … 1 photo-filled letters
   p: number; // scroll progress opener → hero, 0 … 1
 };
 
 const ease = (t: number) => t * t * (3 - 2 * t);
+const HALF = 3.575; // half the bottle height in scene units
+const PHOTOS = ["/scenes/club.webp", "/scenes/spaeti.webp", "/scenes/festival.webp", "/scenes/party.webp"];
+// the same scenes as small looping clips; they fill the letters once they play
+const CLIPS = ["/scenes/club-letter.mp4", "/scenes/spaeti-letter.mp4", "/scenes/festival-letter.mp4", "/scenes/party-letter.mp4"];
 
 function HeroScene({
   pose,
   stage,
   quality,
   live,
+  onLetters,
 }: {
   pose: React.RefObject<BottlePose>;
   stage: React.RefObject<Stage>;
   quality: "high" | "low";
   live: boolean;
+  onLetters: () => void;
 }) {
+  const root = useRef<THREE.Group>(null);
   const rig = useRef<THREE.Group>(null);
   const word = useRef<THREE.Group>(null);
-  const letters = useRef<THREE.Mesh[]>([]);
+  const ring = useRef<THREE.Mesh>(null);
+  const letters = useRef<Letter[]>([]);
   const light = useRef(0);
   const p = useRef(0);
   const size = useThree((s) => s.size);
   const wide = size.width / size.height > 1.05;
-  const onReady = useCallback((m: THREE.Mesh[]) => {
-    letters.current = m;
-  }, []);
+  const onReady = useCallback(
+    (l: Letter[]) => {
+      letters.current = l;
+      onLetters();
+    },
+    [onLetters],
+  );
 
   useFrame((_, dt) => {
     const s = stage.current;
@@ -59,28 +73,42 @@ function HeroScene({
     const tx = wide ? viewW * 0.22 : 0;
     const ty = wide ? 0 : 2.7;
 
+
+    // phones: the word stands above the bottle in the opener, so the bottle never hides it
+    const landY = (wide ? 0.45 : -1.05) * (1 - t) + ty * t;
+    const sc = THREE.MathUtils.lerp(wide ? 0.94 : 0.66, wide ? 0.92 : 0.5, t);
     if (rig.current) {
-      // phones: the word stands above the bottle in the opener, so the bottle never hides it
-      rig.current.position.set(tx * t, THREE.MathUtils.lerp(-0.9, 0, s.rise) + (wide ? 0.45 : -1.05) * (1 - t) + ty * t, 0);
-      rig.current.scale.setScalar(THREE.MathUtils.lerp(wide ? 0.94 : 0.66, wide ? 0.92 : 0.5, t));
+      rig.current.position.set(tx * t, THREE.MathUtils.lerp(11, landY, s.drop), 0);
+      rig.current.scale.setScalar(sc);
+    }
+    if (ring.current) {
+      const m = ring.current.material as THREE.MeshBasicMaterial;
+      ring.current.visible = s.wave > 0.001 && s.wave < 0.999;
+      ring.current.position.set(tx * t, landY - HALF * sc, 0);
+      ring.current.scale.setScalar(0.6 + s.wave * 8);
+      m.opacity = Math.pow(1 - s.wave, 1.6) * 0.85;
     }
     if (word.current) {
       word.current.position.set(tx * t, wide ? 0.9 + ty * t : THREE.MathUtils.lerp(3.05, 3.4, t), -5);
       word.current.scale.setScalar(THREE.MathUtils.lerp(1, wide ? 0.62 : 0.8, t));
     }
-    // opener: the word bends around the bottle like the inside of a drum; it flattens on scroll
-    const bend = 1 - t;
-    const R = wide ? 9 : 4.6;
-    letters.current.forEach((m, i) => {
-      const v = s.letters[i] ?? 1;
-      const bx = (m.userData.baseX as number | undefined) ?? m.position.x;
-      const a = (bx / R) * bend;
-      m.position.x = THREE.MathUtils.lerp(bx, R * Math.sin(a), bend);
-      m.position.z = R * (1 - Math.cos(a));
-      m.rotation.y = -a;
-      m.position.y = THREE.MathUtils.lerp(-1.4, 0, v);
-      m.rotation.x = THREE.MathUtils.lerp(0.9, 0, v);
-      (m.material as THREE.MeshBasicMaterial).opacity = v * THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
+
+    const settled = THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
+    // letters never move on their own: the photo behind each one is cut to its shape
+    letters.current.forEach((L, i) => {
+      if (!L.group || !L.white) return;
+      const facet = s.tiles[i] ?? 1;
+      const whiteMat = L.white.material as THREE.MeshBasicMaterial;
+      if (L.cut) {
+        const u = (L.cut.material as THREE.ShaderMaterial).uniforms;
+        u.uCut.value = s.mask;
+        u.uOpacity.value = facet * settled;
+        whiteMat.opacity = facet * (1 - s.mask) * settled;
+        if (L.edge) (L.edge.material as THREE.MeshBasicMaterial).opacity = s.mask * settled;
+      } else {
+        // without photos the plain letter is all there is
+        whiteMat.opacity = Math.max(s.mask, facet) * settled;
+      }
     });
   });
 
@@ -89,13 +117,27 @@ function HeroScene({
       <PerspectiveCamera makeDefault fov={30} position={[0, 0.2, 21]} />
       <Studio tint="#ffcf8a" dimmer={light} live={live} shadow={false} />
       <Backdrop color="#e0a43c" strength={0.42} z={-6} />
-      <group ref={word}>
-        <WordmarkLetters text={brand.wordmark} width={wide ? 19 : 8.4} onReady={onReady} />
-      </group>
-      <group ref={rig}>
-        <group rotation={[0.08, 0, 0]}>
-          <Bottle pose={pose} quality={quality} />
+      <group ref={root}>
+        <group ref={word}>
+          <WordmarkLetters
+            text={brand.wordmark}
+            width={wide ? 16.5 : 8.4}
+            gap={wide ? 3.5 : 0}
+            images={PHOTOS}
+            videos={CLIPS}
+            onReady={onReady}
+          />
         </group>
+        <group ref={rig}>
+          <group rotation={[0.08, 0, 0]}>
+            <Bottle pose={pose} quality={quality} />
+          </group>
+        </group>
+        {/* shockwave where the bottle lands */}
+        <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+          <ringGeometry args={[0.92, 1, 96]} />
+          <meshBasicMaterial color="#f2c46e" transparent opacity={0} depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+        </mesh>
       </group>
     </>
   );
@@ -105,7 +147,10 @@ export default function Hero() {
   const section = useRef<HTMLElement>(null);
   const drag = useRef<HTMLDivElement>(null);
   const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
-  const stage = useRef<Stage>({ light: 0, rise: 0, letters: [0, 0, 0, 0], p: 0 });
+  const stage = useRef<Stage>({ light: 0, drop: 0, wave: 0, tiles: [0, 0, 0, 0], mask: 0, p: 0 });
+  const flash = useRef<HTMLDivElement>(null);
+  const [lettersReady, setLettersReady] = useState(false);
+  const onLetters = useCallback(() => setLettersReady(true), []);
   const near = useNearViewport(section, "20% 0px");
   const { webgl, quality, ready } = useRuntime();
   const [touched, setTouched] = useState(false);
@@ -121,7 +166,7 @@ export default function Hero() {
     if (prefersReducedMotion()) {
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
       setReduced(true);
-      Object.assign(st, { light: 1, rise: 1, letters: [1, 1, 1, 1], p: 1 });
+      Object.assign(st, { light: 1, drop: 1, tiles: [1, 1, 1, 1], mask: 1, p: 1 });
       pose.current.spin = 0;
       pose.current.idle = 0; // no motion the visitor did not start
       setLive(false);
@@ -129,17 +174,27 @@ export default function Hero() {
   }, []);
 
   useEffect(() => {
-    if (!animated || !ageOk) return;
+    if (!animated || !ageOk || !lettersReady) return;
     const st = stage.current;
     const ctx = gsap.context(() => {
-      const tl = gsap.timeline({ delay: 0.25, onComplete: () => setLive(false) });
-      tl.fromTo(st, { light: 0 }, { light: 1, duration: 2.2, ease: "power2.inOut" }, 0)
-        .fromTo(st, { rise: 0 }, { rise: 1, duration: 2.0, ease: "expo.out" }, 0.25)
-        .fromTo(pose.current, { spin: -2.6 }, { spin: 0, duration: 2.6, ease: "expo.out" }, 0.25);
-      st.letters.forEach((_, i) => {
-        tl.fromTo(st.letters, { [i]: 0 }, { [i]: 1, duration: 1.3, ease: "expo.out" }, 0.75 + i * 0.11);
+      // 1) four portrait facets fade in, the clips already running behind the white letters
+      // 2) the bottle drops in from above and hits: shockwave, flash, light on
+      // 3) the footage flies into the letters (the mask closes onto them)
+      const hit = 1.9; // time to see the footage behind the letters before the drop
+      // starts once the age gate has faded (450 ms)
+      const tl = gsap.timeline({ delay: 0.45, onComplete: () => setLive(false) });
+      st.tiles.forEach((_, i) => {
+        tl.fromTo(st.tiles, { [i]: 0 }, { [i]: 1, duration: 0.6, ease: "power2.out" }, 0.1 + i * 0.08);
       });
-      tl.fromTo("[data-opener]", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.1 }, 1.6);
+      tl.fromTo(st, { drop: 0 }, { drop: 1, duration: 0.42, ease: "power3.in" }, hit - 0.42)
+        .fromTo(pose.current, { spin: -1.4 }, { spin: 0, duration: 1.6, ease: "expo.out" }, hit - 0.42)
+        .fromTo(st, { wave: 0 }, { wave: 1, duration: 0.95, ease: "power2.out" }, hit)
+        .fromTo(st, { light: 0 }, { light: 1, duration: 0.6, ease: "expo.out" }, hit)
+        // the cut: the mask closes from the photo edges onto the letters in one decisive move
+        .fromTo(st, { mask: 0 }, { mask: 1, duration: 0.7, ease: "expo.out" }, hit + 0.04)
+        .fromTo(flash.current, { opacity: 0 }, { opacity: 0.6, duration: 0.05, ease: "none" }, hit)
+        .to(flash.current, { opacity: 0, duration: 0.6, ease: "power2.out" }, hit + 0.05);
+      tl.fromTo("[data-opener]", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.1 }, hit + 0.5);
 
       // scroll: opener → hero
       gsap
@@ -166,7 +221,7 @@ export default function Hero() {
       ctx.revert();
       resortTriggers();
     };
-  }, [animated, ageOk]);
+  }, [animated, ageOk, lettersReady]);
 
   // drag to rotate, with inertia; arrows rotate in 15° steps
   useEffect(() => {
@@ -246,7 +301,7 @@ export default function Hero() {
         {webgl === true && (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
-              <HeroScene pose={pose} stage={stage} quality={quality} live={live && quality === "high"} />
+              <HeroScene pose={pose} stage={stage} quality={quality} live={live && quality === "high"} onLetters={onLetters} />
             </SceneView>
             <div
               ref={drag}
@@ -257,6 +312,13 @@ export default function Hero() {
             />
           </>
         )}
+
+        {/* impact flash when the bottle lands */}
+        <div
+          ref={flash}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-20 bg-[radial-gradient(60%_55%_at_50%_55%,rgba(255,236,200,0.9),rgba(224,164,60,0.25)_55%,transparent_80%)] opacity-0 mix-blend-screen"
+        />
 
         {/* opener: brand and product only */}
         {animated && (
