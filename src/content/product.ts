@@ -61,7 +61,7 @@ export const film = {
       id: "festival",
       time: "SA 18:10",
       place: "Festivalgelände, vor der Hauptbühne",
-      line: "Kein Tisch. Kein Messer. Keine Zitrone im Rucksack.",
+      line: "Weit und breit kein Tisch, und die Limette liegt zu Hause.",
       punch: "Anstoßen geht trotzdem.",
       grade: "#ff9a3c",
       image: "/scenes/festival.webp",
