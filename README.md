@@ -68,6 +68,6 @@ Die Szenenbilder sind mit Seedream 5 Pro erzeugt, die Clips mit Runway Gen-4 Tur
 
 Next.js 16 (App Router, Turbopack) · React 19 · Tailwind CSS v4 · GSAP 3.15 mit ScrollTrigger und SplitText · Lenis · three.js 0.187 · React Three Fiber 9 · drei 10.
 
-Ein einziger, transparenter WebGL-Canvas liegt über der Seite und zeichnet über drei `View`s die Flasche in jede 3D-Sektion. Er läuft im selben `gsap.ticker` wie Lenis, damit Scroll-Position und 3D-Ausschnitt nie auseinanderlaufen. Eine Flasche wird nur gemountet, wenn ihre Sektion in der Nähe des Bildschirms ist. Auf Touch-Geräten und bei schwacher GPU schaltet die Seite auf ein günstigeres Glas-Material.
+Ein einziger, transparenter WebGL-Canvas liegt über der Seite und zeichnet über je eine `View` die Flasche in Hero, Aufbau, Ritual und Sorten. Er läuft im selben `gsap.ticker` wie Lenis, damit Scroll-Position und 3D-Ausschnitt nie auseinanderlaufen. Eine Flasche wird nur gemountet, wenn ihre Sektion in der Nähe des Bildschirms ist. Auf Touch-Geräten und bei schwacher GPU schaltet die Seite auf ein günstigeres Glas-Material.
 
 `prefers-reduced-motion`: kein Lenis, keine gepinnten Sequenzen, der Film zeigt drei Standbilder untereinander, die Explosionsansicht steht im Endzustand.
