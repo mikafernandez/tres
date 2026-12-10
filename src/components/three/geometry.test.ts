@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { U, limeGeometry, glassGeometry, innerGeometry } from "./geometry.ts";
+import { U, MM, HEIGHT, limeGeometry, glassGeometry, innerVolumeBetween, saltChamberVolume, hatGeometry } from "./geometry.ts";
+import { fillHeight } from "./liquid.ts";
 
 /** Volume of a closed triangle mesh in mm³ (signed tetrahedra). */
 function volumeMM3(g: THREE.BufferGeometry) {
@@ -18,14 +19,39 @@ function volumeMM3(g: THREE.BufferGeometry) {
   return Math.abs(v);
 }
 
-test("lime chamber holds about 5 ml", () => {
-  const v = volumeMM3(limeGeometry(96));
-  assert.ok(Math.abs(v - 5000) / 5000 < 0.15, `got ${v.toFixed(0)} mm³`);
+test("lime chamber holds 5 ml", () => {
+  const v = volumeMM3(limeGeometry(128));
+  assert.ok(Math.abs(v - 5000) < 500, `got ${v.toFixed(0)} mm³`);
 });
 
-test("inner volume up to the mouth holds about 26 ml", () => {
-  const v = volumeMM3(innerGeometry(96));
-  assert.ok(Math.abs(v - 26000) / 26000 < 0.2, `got ${v.toFixed(0)} mm³`);
+test("tequila up to the upright fill height is 20 ml", () => {
+  const v = innerVolumeBetween(MM.innerFloor, MM.innerFloor + fillHeight(1));
+  assert.ok(Math.abs(v - 20000) < 1000, `got ${v.toFixed(0)} mm³`);
+});
+
+test("upside down, 20 ml fill the neck and shoulder down to fillHeight(-1)", () => {
+  const v = innerVolumeBetween(MM.mouth - fillHeight(-1), MM.mouth);
+  assert.ok(Math.abs(v - 20000) < 1500, `got ${v.toFixed(0)} mm³`);
+});
+
+test("salt chamber holds about 1.9 ml", () => {
+  const v = saltChamberVolume();
+  assert.ok(Math.abs(v - 1900) < 300, `got ${v.toFixed(0)} mm³`);
+});
+
+test("classic miniature proportions", () => {
+  assert.equal(MM.bodyR * 2, 27);
+  assert.ok(MM.capR * 2 < 20 && MM.capR * 2 > 17, "small cap");
+  assert.ok(MM.mouth - MM.neckStart >= 10, "long neck");
+  assert.ok(Math.abs(HEIGHT / U - 96) < 2, `height ${HEIGHT / U}`);
+});
+
+test("hat brim is wider than the bottle, crown fits over the cap", () => {
+  const { brim, crown } = hatGeometry();
+  brim.computeBoundingBox();
+  crown.computeBoundingBox();
+  assert.ok(brim.boundingBox!.max.x / U > MM.bodyR * 1.5);
+  assert.ok(crown.boundingBox!.max.x / U > MM.capR);
 });
 
 test("glass profile has no NaN vertices", () => {

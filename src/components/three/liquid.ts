@@ -1,12 +1,13 @@
 /* Where the tequila surface sits when the bottle is tilted.
-   Heights in mm above the lowest point of the inner volume; values follow
-   the inner contour: 22.8 mm upright (17.2 → 40), about 20.5 mm lying on
-   its side (20 of 26 ml in a Ø 28 mm tube), about 26 mm upside down
-   because the shoulder and neck are narrower than the body. */
+   Heights in mm above the lowest point of the inner volume, for 20 ml in the
+   27 mm miniature (24.4 ml inner space): 39.5 mm upright (solved from
+   innerVolumeBetween, see geometry.test.ts), 51.9 mm upside down because the
+   shoulder and neck are narrower than the body, about 19.3 mm lying on its
+   side (82 % of a Ø 25.4 mm tube). */
 
-const UPRIGHT = 22.8;
-const LYING = 20.5;
-const INVERTED = 26;
+const UPRIGHT = 39.5;
+const LYING = 19.3;
+const INVERTED = 51.9;
 
 /** Liquid column height for an axis whose world-up component is `axisUpY` (-1…1). */
 export function fillHeight(axisUpY: number): number {
