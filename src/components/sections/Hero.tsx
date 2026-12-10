@@ -26,6 +26,9 @@ type Stage = {
   p: number; // scroll progress opener → hero, 0 … 1
 };
 
+/** Where the DOM puts things, in pixels from the top of the hero frame. */
+type Layout = { copyTop: number; navH: number };
+
 const ease = (t: number) => t * t * (3 - 2 * t);
 const HALF = 3.575; // half the bottle height in scene units
 const PHOTOS = ["/scenes/club.webp", "/scenes/spaeti.webp", "/scenes/festival.webp", "/scenes/party.webp"];
@@ -39,9 +42,11 @@ function HeroScene({
   live,
   clips,
   active,
+  layout,
 }: {
   pose: React.RefObject<BottlePose>;
   stage: React.RefObject<Stage>;
+  layout: React.RefObject<Layout>;
   quality: "high" | "low";
   live: boolean;
   /** play the letter clips at all (off for reduced motion and data saver) */
@@ -58,6 +63,19 @@ function HeroScene({
   const p = useRef(0);
   const size = useThree((s) => s.size);
   const wide = size.width / size.height > 1.05;
+  // the clip columns must run the full frame height at the opener scale. Estimated from the
+  // viewport (closed word ≈ width + 3 × tracking) and stepped, so small resizes don't rebuild them.
+  const facets = (() => {
+    const viewW5 = 2 * 26 * Math.tan(THREE.MathUtils.degToRad(15)) * (size.width / size.height);
+    const viewH5 = 2 * 26 * Math.tan(THREE.MathUtils.degToRad(15));
+    const edge = size.width >= 768 ? Math.max(0, (size.width - 1440) / 2) + 40 : 20;
+    const span = viewW5 * (1 - (2 * edge) / size.width);
+    const closed = wide ? 15.5 + 3 * 1.1 : 8.4 + 3 * 0.25;
+    const roomForBottle = wide ? 4 : 0;
+    const s0 = Math.max(0.2, Math.floor((span / (closed + roomForBottle)) * 20) / 20);
+    const y0 = wide ? 0.9 : 3.05; // the word's height in the opener
+    return { h: Math.ceil(((viewH5 + 1) / s0) / 2) * 2, y: (0.2 - y0) / s0 };
+  })();
   const onReady = useCallback((l: Letter[]) => {
     letters.current = l;
   }, []);
@@ -71,7 +89,9 @@ function HeroScene({
     const t = ease(Math.min(1, p.current / 0.55));
     // visible width at the bottle's depth (camera z 21, fov 30)
     const viewW = 2 * 21 * Math.tan(THREE.MathUtils.degToRad(15)) * (size.width / size.height);
-    const tx = wide ? viewW * 0.22 : 0;
+    // squarer screens: the bottle moves further right so the headline keeps clear of it
+    const aspect = size.width / size.height;
+    const tx = wide ? viewW * THREE.MathUtils.lerp(0.3, 0.22, THREE.MathUtils.clamp((aspect - 1.05) / 0.5, 0, 1)) : 0;
     const ty = wide ? 0 : 2.7;
 
 
@@ -89,28 +109,60 @@ function HeroScene({
       ring.current.scale.setScalar(0.6 + s.wave * 8);
       m.opacity = Math.pow(1 - s.wave, 1.6) * 0.85;
     }
-    if (word.current) {
-      if (wide) {
-        // hero frame: the word moves to the top left, the bottle to the right
-        const viewW5 = viewW * (26 / 21); // the word sits at z = -5, 26 units from the camera
-        const viewH5 = 2 * 26 * Math.tan(THREE.MathUtils.degToRad(15));
-        const wordW = 15.5 + 3 * 1.1; // letters + tracking, closed up
-        const ws = (viewW5 * 0.42) / wordW;
-        // flush with the page content: max-w 1440 px container, 40 px padding
-        const leftPx = Math.max(0, (size.width - 1440) / 2) + 40;
-        const wx = (leftPx / size.width - 0.5) * viewW5 + (wordW * ws) / 2;
-        const wy = viewH5 / 2 - viewH5 * 0.29 + 0.2; // a little clear of the navigation
-        word.current.position.set(THREE.MathUtils.lerp(0, wx, t), THREE.MathUtils.lerp(0.9, wy, t), -5);
-        word.current.scale.setScalar(THREE.MathUtils.lerp(1, ws, t));
-      } else {
-        word.current.position.set(0, THREE.MathUtils.lerp(3.05, 3.4, t), -5);
-        word.current.scale.setScalar(THREE.MathUtils.lerp(1, 0.8, t));
-      }
+    // room between R and E for the falling bottle (letter units); set from the bottle's width below
+    let G = 3.0;
+    const ls = letters.current;
+    const first = ls[0]?.group;
+    const last = ls[ls.length - 1]?.group;
+    type Ink = { l: number; r: number; t: number; b: number };
+    const inkF = first?.userData.ink as Ink | undefined;
+    const inkL = last?.userData.ink as Ink | undefined;
+    if (word.current && wide && first && last && inkF && inkL) {
+      const viewW5 = viewW * (26 / 21); // the word sits at z = -5, 26 units from the camera
+      const viewH5 = 2 * 26 * Math.tan(THREE.MathUtils.degToRad(15));
+      const k = viewH5 / size.height; // scene units per pixel at the word's depth
+      // the word's real edges with the letters closed up
+      const closedL = (first.userData.baseX as number) + inkF.l;
+      const closedR = (last.userData.baseX as number) + inkL.r;
+      const inkW = closedR - closedL;
+      const inkT = Math.max(...ls.map((L) => (L.group?.userData.ink as Ink | undefined)?.t ?? inkF.t));
+      const inkB = Math.min(...ls.map((L) => (L.group?.userData.ink as Ink | undefined)?.b ?? inkF.b));
+      // the page's left edge: max-w 1440 px container, 40 px padding (where the nav logo starts)
+      const edgePx = size.width >= 768 ? Math.max(0, (size.width - 1440) / 2) + 40 : 20; // md:px-10 / px-5
+      const XL = (edgePx / size.width - 0.5) * viewW5;
+      // the gap must clear the bottle (about 3 units wide at scale 1, at z = 0) with a margin
+      const c = 1.3 * 3.0 * 0.94 * (viewW5 / viewW); // the bottle's opener scale
+      G = Math.max(3.0, (c * inkW) / Math.max(0.5, -2 * XL - c));
+      // opener: centred, sized so the split word runs exactly from the left edge to the right one
+      const s0 = (-2 * XL) / (inkW + G);
+      const x0 = (-s0 * (closedL + closedR)) / 2;
+      // hero frame: top left, standing on the headline, never under the navigation
+      const lay = layout.current;
+      const bottomPx = lay.copyTop - 28;
+      const roomPx = bottomPx - (lay.navH + 20);
+      const ws = Math.max(0.05, Math.min((Math.min(size.width, 1440) / size.width) * viewW5 * 0.42 / inkW, (roomPx * k) / (inkT - inkB)));
+      const yHero = 0.2 + (size.height / 2 - bottomPx) * k - ws * inkB;
+      const wsc = THREE.MathUtils.lerp(s0, ws, t);
+      const g = G * s.split * (1 - t);
+      // once the word has split, the T stays on the left edge all the way into the hero frame
+      const x = s.split >= 1 ? XL - wsc * (closedL - g / 2) : x0;
+      word.current.position.set(x, THREE.MathUtils.lerp(0.9, yHero, t), -5);
+      word.current.scale.setScalar(wsc);
+    } else if (word.current && !wide && first && last && inkF && inkL) {
+      // phones and portrait tablets: the word runs exactly from the left content edge to the right one, above the bottle
+      const viewW5 = viewW * (26 / 21);
+      const edgePx = size.width >= 768 ? 40 : 20; // px-5 / md:px-10
+      const closedL = (first.userData.baseX as number) + inkF.l;
+      const closedR = (last.userData.baseX as number) + inkL.r;
+      const XL = (edgePx / size.width - 0.5) * viewW5;
+      const s0 = (-2 * XL) / (closedR - closedL);
+      word.current.position.set((-s0 * (closedL + closedR)) / 2, THREE.MathUtils.lerp(3.05, 3.4, t), -5);
+      word.current.scale.setScalar(s0);
     }
 
     const settled = THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
     // the falling bottle pushes "TR" and "ES" apart and lands in the gap (desktop; on phones the word sits above it)
-    const gap = wide ? 3.0 * s.split * (1 - t) : 0;
+    const gap = wide ? G * s.split * (1 - t) : 0;
     const half = (letters.current.length - 1) / 2;
     letters.current.forEach((L, i) => {
       if (!L.group || !L.white) return;
@@ -153,8 +205,8 @@ function HeroScene({
             width={wide ? 15.5 : 8.4}
             // facets run the full height of the frame, behind the letters
             tracking={wide ? 1.1 : 0.25}
-            facetHeight={16}
-            facetY={wide ? -0.7 : -2.85}
+            facetHeight={facets.h}
+            facetY={facets.y}
             images={PHOTOS}
             videos={clips ? CLIPS : undefined}
             playing={active}
@@ -182,6 +234,9 @@ export default function Hero() {
   const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
   const stage = useRef<Stage>({ light: 0, drop: 0, wave: 0, tiles: [0, 0, 0, 0], split: 0, mask: 0, p: 0 });
   const flash = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const layout = useRef<Layout>({ copyTop: 400, navH: 64 });
   const near = useNearViewport(section, "20% 0px");
   const { webgl, quality } = useRuntime();
   const [live, setLive] = useState(false);
@@ -333,6 +388,30 @@ export default function Hero() {
     return () => ctx.revert();
   }, [animated, ageOk]);
 
+  // the word in the hero frame stands on the headline: measure where it starts
+  useEffect(() => {
+    const box = frame.current;
+    const h = title.current;
+    if (!box || !h) return;
+    const measure = () => {
+      // offsets ignore the transforms the copy reveal animates
+      let top = 0;
+      let el: HTMLElement | null = h;
+      while (el && el !== box) {
+        top += el.offsetTop;
+        el = el.offsetParent as HTMLElement | null;
+      }
+      layout.current.copyTop = top;
+      layout.current.navH = document.querySelector("header")?.getBoundingClientRect().height ?? 64;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    ro.observe(h);
+    document.fonts?.ready.then(measure);
+    return () => ro.disconnect();
+  }, []);
+
   // drag to rotate, with inertia; arrows rotate in 15° steps
   useEffect(() => {
     const el = drag.current;
@@ -397,7 +476,7 @@ export default function Hero() {
 
   return (
     <section id="top" ref={section} aria-label={brand.name} className={`relative bg-night ${animated ? "h-[280svh]" : ""}`}>
-      <div className="sticky top-0 z-30 flex h-svh min-h-[600px] flex-col justify-end overflow-hidden">
+      <div ref={frame} className="sticky top-0 z-30 flex h-svh min-h-[600px] flex-col justify-end overflow-hidden">
         {/* without WebGL: the 2D bottle */}
         {webgl === false && (
           <div className="absolute inset-0 md:left-auto md:w-[56%]">
@@ -407,7 +486,7 @@ export default function Hero() {
         {webgl === true && (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
-              <HeroScene pose={pose} stage={stage} quality={quality} live={live && quality === "high"}
+              <HeroScene pose={pose} stage={stage} layout={layout} quality={quality} live={live && quality === "high"}
                 clips={!reduced && !saveData}
                 active={near}
               />
@@ -447,8 +526,8 @@ export default function Hero() {
 
         {/* hero copy, arrives while scrolling */}
         <div className="relative z-30 mx-auto w-full max-w-[1440px] px-5 pb-12 md:px-10 md:pb-20">
-          <div data-copy className="max-w-[46rem]">
-            <h1 className="t-display text-[clamp(2.5rem,4.7vw,4.9rem)]">
+          <div data-copy className="max-w-[46rem] md:max-w-[min(46rem,56vw)]">
+            <h1 ref={title} className="t-display text-[clamp(2.5rem,min(4.7vw,8.2svh),4.9rem)]">
               <span className="block">{hero.lines[0]}</span>
               <span className="block text-tequila">{hero.lines[1]}</span>
             </h1>

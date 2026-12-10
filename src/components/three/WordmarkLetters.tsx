@@ -34,6 +34,8 @@ type Glyph = {
   v0: number;
   v1: number;
   fw: number; // facet width (scene units)
+  /** the glyph's ink, in scene units relative to the letter's centre */
+  ink: { l: number; r: number; t: number; b: number };
 };
 
 const PX = 600; // font size in canvas pixels
@@ -261,6 +263,16 @@ export default function WordmarkLetters({
           u0: trackPx / 2 / tileW,
           u1: 1 - trackPx / 2 / tileW,
           fw: tileW * scale,
+          ink: (() => {
+            const m = probe.measureText(ch);
+            const left = -cw / 2 + 4; // the pen position inside the canvas, from its centre
+            return {
+              l: (left - m.actualBoundingBoxLeft) * scale,
+              r: (left + m.actualBoundingBoxRight) * scale,
+              t: (CH / 2 - (CH * 0.86 - m.actualBoundingBoxAscent)) * scale,
+              b: (CH / 2 - (CH * 0.86 + m.actualBoundingBoxDescent)) * scale,
+            };
+          })(),
         };
       });
       if (alive) setGlyphs(out);
@@ -436,6 +448,7 @@ export default function WordmarkLetters({
               if (!m) return;
               slot.group = m;
               m.userData.baseX = g.x; // the hero pushes the halves apart from here
+              m.userData.ink = g.ink; // and lines the word up on its real edges
             }}
             position={[g.x, 0, 0]}
           >
