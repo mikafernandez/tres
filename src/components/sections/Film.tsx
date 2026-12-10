@@ -1,0 +1,221 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { film } from "@/content/product";
+import { gsap, ScrollTrigger, prefersReducedMotion } from "@/lib/gsap";
+
+/* Line icons for the finale: shaker, shot glass, lime wedge, and the bottle they become. */
+function Shaker() {
+  return (
+    <svg viewBox="0 0 64 96" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
+      <path d="M20 30h24l4 58H16z" />
+      <path d="M22 30c0-10 4-18 10-18s10 8 10 18" />
+      <circle cx="28" cy="20" r="1.6" fill="currentColor" />
+      <circle cx="36" cy="20" r="1.6" fill="currentColor" />
+      <circle cx="32" cy="15" r="1.6" fill="currentColor" />
+    </svg>
+  );
+}
+function ShotGlass() {
+  return (
+    <svg viewBox="0 0 64 96" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
+      <path d="M14 26h36l-6 62H20z" />
+      <path d="M17 48h30" />
+    </svg>
+  );
+}
+function Lime() {
+  return (
+    <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
+      <path d="M10 62a38 38 0 0 0 76 0z" />
+      <path d="M18 62a30 30 0 0 0 60 0" />
+      <path d="M48 62v28M48 62 27 83M48 62l21 21" />
+    </svg>
+  );
+}
+function BottleIcon() {
+  return (
+    <svg viewBox="0 0 64 120" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" aria-hidden>
+      <rect x="17" y="6" width="30" height="22" rx="2" />
+      <path d="M14 28h36v4c4 4 6 8 6 14v66H8V46c0-6 2-10 6-14z" />
+      <path d="M8 64h48M8 84h48" />
+      <path d="M18 112l4-16h20l4 16" />
+    </svg>
+  );
+}
+
+export default function Film() {
+  const root = useRef<HTMLElement>(null);
+  const [reduced, setReduced] = useState(false);
+
+  useEffect(() => {
+    /* eslint-disable-next-line react-hooks/set-state-in-effect */
+    if (prefersReducedMotion()) return setReduced(true);
+    const el = root.current;
+    if (!el) return;
+
+    const ctx = gsap.context(() => {
+      const scenes = gsap.utils.toArray<HTMLElement>("[data-scene]");
+      const media = gsap.utils.toArray<HTMLElement>("[data-media]");
+      const caps = gsap.utils.toArray<HTMLElement>("[data-caption]");
+      const edges = gsap.utils.toArray<HTMLElement>("[data-edge]");
+      const videos = gsap.utils.toArray<HTMLVideoElement>("video");
+      const icons = gsap.utils.toArray<HTMLElement>("[data-icon]");
+
+      gsap.set(scenes.slice(1), { clipPath: "inset(0% 0% 0% 100%)" });
+      gsap.set(caps.slice(1), { autoAlpha: 0, y: 24 });
+      gsap.set("[data-bar]", { scaleY: 0 });
+      gsap.set("[data-finale]", { autoAlpha: 0 });
+      gsap.set("[data-finale-line]", { autoAlpha: 0, y: 20 });
+      gsap.set("[data-bottle-icon]", { autoAlpha: 0, scale: 0.85 });
+      const spread = Math.min(150, window.innerWidth * 0.26);
+      gsap.set(icons, { xPercent: -50, yPercent: -50, x: (i: number) => (i - 1) * spread });
+
+      let active = -1;
+      const play = (i: number) => {
+        if (i === active) return;
+        active = i;
+        videos.forEach((v, j) => {
+          if (j === i) v.play().catch(() => {});
+          else v.pause();
+        });
+      };
+
+      const tl = gsap.timeline({
+        defaults: { ease: "none" },
+        scrollTrigger: {
+          trigger: el,
+          start: "top top",
+          end: "+=420%",
+          pin: "[data-stage]",
+          scrub: 1,
+          onUpdate: (self) => play(Math.min(2, Math.floor(self.progress * 3.3))),
+          onLeave: () => play(-1),
+          onLeaveBack: () => play(-1),
+          onEnter: () => play(0),
+          onEnterBack: () => play(2),
+        },
+      });
+
+      tl.to("[data-bar]", { scaleY: 1, duration: 0.6, ease: "power2.out" }, 0);
+      media.forEach((m, i) => {
+        const at = i * 3.4;
+        tl.fromTo(m, { scale: 1.16, xPercent: i % 2 ? 2 : -2 }, { scale: 1, xPercent: 0, duration: 4 }, Math.max(0, at - 0.6));
+        if (i > 0) {
+          tl.to(scenes[i], { clipPath: "inset(0% 0% 0% 0%)", duration: 0.9, ease: "power2.inOut" }, at - 0.6)
+            .fromTo(edges[i], { left: "100%", autoAlpha: 1 }, { left: "0%", duration: 0.9, ease: "power2.inOut" }, at - 0.6)
+            .to(edges[i], { autoAlpha: 0, duration: 0.2 }, at + 0.3)
+            .to(caps[i - 1], { autoAlpha: 0, y: -16, duration: 0.35 }, at - 0.8)
+            .to(caps[i], { autoAlpha: 1, y: 0, duration: 0.5, ease: "power2.out" }, at + 0.1);
+        }
+      });
+      tl.to(caps[2], { autoAlpha: 0, y: -16, duration: 0.35 }, 9.4)
+        .to("[data-finale]", { autoAlpha: 1, duration: 0.6 }, 9.6)
+        .to(icons, { x: 0, autoAlpha: 0, scale: 0.7, duration: 1, ease: "power2.in" }, 10.1)
+        .to("[data-bottle-icon]", { autoAlpha: 1, scale: 1, duration: 0.6, ease: "power3.out" }, 10.9)
+        .to("[data-finale-line]", { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, 11.1)
+        .to({}, { duration: 0.8 });
+    }, el);
+
+    // late-loading media must not shift the pin
+    const refresh = () => ScrollTrigger.refresh();
+    window.addEventListener("load", refresh);
+    return () => {
+      window.removeEventListener("load", refresh);
+      ctx.revert();
+    };
+  }, []);
+
+  if (reduced) {
+    return (
+      <section aria-label={film.label} className="bg-night">
+        {film.scenes.map((s) => (
+          <figure key={s.id} className="relative h-[70svh] min-h-[420px] overflow-hidden">
+            <Image src={s.image} alt={s.alt} fill sizes="100vw" className="object-cover" />
+            <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-night/90 to-transparent px-5 pt-24 pb-10 md:px-10">
+              <p className="t-cap text-[0.8rem]" style={{ color: s.grade }}>
+                {s.time} · {s.place}
+              </p>
+              <p className="t-head mt-3 max-w-[40rem] text-[clamp(1.6rem,3.4vw,2.8rem)]">
+                {s.line} <span className="text-salt-2">{s.punch}</span>
+              </p>
+            </figcaption>
+          </figure>
+        ))}
+        <p className="t-display px-5 py-24 text-center text-[clamp(2.2rem,5vw,4.5rem)] md:px-10">{film.finale.line}</p>
+      </section>
+    );
+  }
+
+  return (
+    <section ref={root} aria-label={film.label} className="relative bg-black">
+      <div data-stage className="grain relative h-svh w-full overflow-hidden">
+        {film.scenes.map((s, i) => (
+          <div key={s.id} data-scene className="absolute inset-0" style={{ zIndex: i + 1 }}>
+            <div data-media className="absolute inset-0 will-change-transform">
+              <video
+                className="h-full w-full object-cover"
+                muted
+                loop
+                playsInline
+                preload={i === 0 ? "auto" : "metadata"}
+                poster={s.image}
+                aria-hidden
+              >
+                <source src={`/scenes/${s.id}.mp4`} type="video/mp4" />
+              </video>
+            </div>
+            {/* readable caption zone */}
+            <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.72)_0%,rgba(0,0,0,0.25)_45%,transparent_70%),linear-gradient(0deg,rgba(0,0,0,0.6),transparent_40%)]" />
+            <div
+              data-edge
+              aria-hidden
+              className="invisible absolute inset-y-0 w-[3px] -translate-x-1/2"
+              style={{ background: s.grade, boxShadow: `0 0 24px 4px ${s.grade}` }}
+            />
+          </div>
+        ))}
+
+        {/* captions above all scenes */}
+        <div className="absolute inset-x-0 bottom-[12svh] z-10 mx-auto max-w-[1440px] px-5 md:bottom-[16svh] md:px-10">
+          <div className="relative min-h-[11rem] md:min-h-[13rem]">
+            {film.scenes.map((s) => (
+              <div key={s.id} data-caption className="absolute inset-x-0 bottom-0 max-w-[44rem]">
+                <p className="t-cap flex items-center gap-3 text-[0.78rem] md:text-[0.85rem]" style={{ color: s.grade }}>
+                  <span className="inline-block size-2 rounded-full" style={{ background: s.grade }} aria-hidden />
+                  {s.time}
+                  <span className="text-salt-2">{s.place}</span>
+                </p>
+                <p className="t-display mt-4 text-[clamp(2rem,4.6vw,4.4rem)]">{s.line}</p>
+                <p className="t-head mt-3 text-[clamp(1.2rem,2vw,1.8rem)]" style={{ color: s.grade }}>
+                  {s.punch}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* finale: three things become one */}
+        <div data-finale className="invisible absolute inset-0 z-20 grid place-items-center bg-night">
+          <div className="flex flex-col items-center">
+            <div className="relative grid h-40 w-64 place-items-center text-salt md:h-52">
+              <span data-icon className="absolute top-1/2 left-1/2 block h-24 w-16 md:h-32 md:w-20"><Shaker /></span>
+              <span data-icon className="absolute top-1/2 left-1/2 block h-24 w-16 md:h-32 md:w-20"><ShotGlass /></span>
+              <span data-icon className="absolute top-1/2 left-1/2 block h-24 w-24 md:h-32 md:w-32"><Lime /></span>
+              <span data-bottle-icon className="block h-36 w-20 text-tequila md:h-48 md:w-24"><BottleIcon /></span>
+            </div>
+            <p data-finale-line className="t-display mt-10 px-5 text-center text-[clamp(2.4rem,6vw,5.5rem)]">
+              {film.finale.line}
+            </p>
+            <p className="sr-only">{film.finale.items.join(", ")}</p>
+          </div>
+        </div>
+
+        {/* letterbox */}
+        <div data-bar aria-hidden className="absolute inset-x-0 top-0 z-30 h-[9svh] origin-top bg-black" />
+        <div data-bar aria-hidden className="absolute inset-x-0 bottom-0 z-30 h-[9svh] origin-bottom bg-black" />
+      </div>
+    </section>
+  );
+}
