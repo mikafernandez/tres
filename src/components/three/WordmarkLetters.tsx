@@ -26,9 +26,12 @@ type Glyph = {
   h: number; // letter plane height
   th: number; // facet height
   x: number;
-  /** where the letter sits inside its facet, in facet uv (v0, v1) */
+  /** where the letter sits inside its facet, in facet uv */
+  u0: number;
+  u1: number;
   v0: number;
   v1: number;
+  fw: number; // facet width (scene units)
 };
 
 const PX = 600; // font size in canvas pixels
@@ -73,6 +76,7 @@ const cutFragment = /* glsl */ `
   uniform vec2 uRepeat;
   uniform vec2 uOffset;
   uniform sampler2D uLetter;
+  uniform vec2 uLetterU;
   uniform vec2 uLetterV;
   uniform float uCut;
   uniform float uOpacity;
@@ -85,8 +89,8 @@ const cutFragment = /* glsl */ `
     float w = max(fwidth(d) * 1.2, 0.0015);
     float a = smoothstep(t - w, t + w, d);
     // the coarse field moves the mask; the last stretch lands on the exact letter shape
-    float lv = (vUv.y - uLetterV.x) / (uLetterV.y - uLetterV.x);
-    float crisp = (lv >= 0.0 && lv <= 1.0) ? texture2D(uLetter, vec2(vUv.x, lv)).a : 0.0;
+    vec2 l = vec2((vUv.x - uLetterU.x) / (uLetterU.y - uLetterU.x), (vUv.y - uLetterV.x) / (uLetterV.y - uLetterV.x));
+    float crisp = (l.x >= 0.0 && l.x <= 1.0 && l.y >= 0.0 && l.y <= 1.0) ? texture2D(uLetter, l).a : 0.0;
     a = mix(a, crisp, smoothstep(0.82, 1.0, uCut));
     // a darkened photo behind the white letter, a bright one once it is cut out
     vec3 col = fill.rgb * mix(0.62, 1.3, uCut);
@@ -103,6 +107,7 @@ export default function WordmarkLetters({
   text = "TRES",
   width = 15,
   gap = 0,
+  tracking = 0,
   facetHeight = 10,
   facetY = 0,
   color = "#f3f0e7",
@@ -114,6 +119,8 @@ export default function WordmarkLetters({
   width?: number;
   /** extra space between the two halves of the word */
   gap?: number;
+  /** extra space between all letters (scene units); the facets widen to fill it */
+  tracking?: number;
   /** height of the photo facets (scene units) and their centre relative to the letters */
   facetHeight?: number;
   facetY?: number;
@@ -151,7 +158,9 @@ export default function WordmarkLetters({
       const out = chars.map((ch, i) => {
         const cw = Math.ceil(adv[i]) + 8;
         const pic = pics[i] ?? null;
-        const x = (cursor + adv[i] / 2) * scale + (i < half ? -gap / 2 : gap / 2);
+        const x = (cursor + adv[i] / 2) * scale + (i - half) * tracking + (i < half ? -gap / 2 : gap / 2);
+        const trackPx = Math.round(tracking / scale);
+        const tileW = cw + trackPx; // the facet fills the letter cell plus its share of the tracking
         cursor += adv[i];
 
         // the plain white letter
@@ -185,7 +194,7 @@ export default function WordmarkLetters({
 
           // distance field over the whole facet, the letter where the white letter stands
           const fs = Math.min(0.5, FIELD_MAX / tileH);
-          const fw = Math.max(8, Math.round(cw * fs));
+          const fw = Math.max(8, Math.round(tileW * fs));
           const fh = Math.max(8, Math.round(tileH * fs));
           const mc = document.createElement("canvas");
           mc.width = fw;
@@ -195,7 +204,7 @@ export default function WordmarkLetters({
           setFont(mx);
           mx.textBaseline = "alphabetic";
           mx.fillStyle = "#fff";
-          mx.fillText(ch, 4, letterMid - CH / 2 + CH * 0.86);
+          mx.fillText(ch, 4 + trackPx / 2, letterMid - CH / 2 + CH * 0.86);
           const px = mx.getImageData(0, 0, fw, fh).data;
           const inside = new Uint8Array(fw * fh);
           for (let k = 0; k < fw * fh; k++) inside[k] = px[k * 4 + 3] > 127 ? 1 : 0;
@@ -234,6 +243,9 @@ export default function WordmarkLetters({
           // facet uv runs bottom-up: the letter band, from the canvas rows it occupies
           v0: 1 - (letterMid + CH / 2) / tileH,
           v1: 1 - (letterMid - CH / 2) / tileH,
+          u0: trackPx / 2 / tileW,
+          u1: 1 - trackPx / 2 / tileW,
+          fw: tileW * scale,
         };
       });
       if (alive) setGlyphs(out);
@@ -245,7 +257,7 @@ export default function WordmarkLetters({
     return () => {
       alive = false;
     };
-  }, [text, width, gap, facetHeight, facetY, color, key]);
+  }, [text, width, gap, tracking, facetHeight, facetY, color, key]);
 
   // free the previous set of textures whenever they are rebuilt or unmounted
   useEffect(
@@ -264,7 +276,7 @@ export default function WordmarkLetters({
     () =>
       glyphs.map((g) => {
         if (!g.photo || !g.field) return null;
-        const { repeat, offset } = coverUv(g.photoAspect, g.w / g.th);
+        const { repeat, offset } = coverUv(g.photoAspect, g.fw / g.th);
         return new THREE.ShaderMaterial({
           vertexShader: cutVertex,
           fragmentShader: cutFragment,
@@ -276,6 +288,7 @@ export default function WordmarkLetters({
             uRepeat: { value: repeat },
             uOffset: { value: offset },
             uLetter: { value: g.white },
+            uLetterU: { value: new THREE.Vector2(g.u0, g.u1) },
             uLetterV: { value: new THREE.Vector2(g.v0, g.v1) },
             uCut: { value: 0 },
             uOpacity: { value: 0 },
@@ -318,7 +331,7 @@ export default function WordmarkLetters({
       const tex = new THREE.VideoTexture(v);
       tex.colorSpace = THREE.SRGBColorSpace;
       const onPlaying = () => {
-        const { repeat, offset } = coverUv(v.videoWidth / v.videoHeight || 16 / 9, g.w / g.th);
+        const { repeat, offset } = coverUv(v.videoWidth / v.videoHeight || 16 / 9, g.fw / g.th);
         mat.uniforms.uFill.value = tex;
         mat.uniforms.uRepeat.value = repeat;
         mat.uniforms.uOffset.value = offset;
@@ -359,7 +372,7 @@ export default function WordmarkLetters({
                 material={mat}
                 position={[0, facetY, -0.01]}
               >
-                <planeGeometry args={[g.w, g.th]} />
+                <planeGeometry args={[g.fw, g.th]} />
               </mesh>
             )}
             <mesh

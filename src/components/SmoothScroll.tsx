@@ -44,6 +44,11 @@ export default function SmoothScroll() {
     };
     if (document.documentElement.dataset.age !== "ok") lenis.stop();
     window.addEventListener("tres:age-ok", onAge);
+    // the opener holds the page still while the bottle drops in
+    const onLock = () => lenis.stop();
+    const onUnlock = () => lenis.start();
+    window.addEventListener("tres:scroll-lock", onLock);
+    window.addEventListener("tres:scroll-unlock", onUnlock);
 
     const raf = (time: number) => lenis.raf(time * 1000);
     gsap.ticker.add(raf);
@@ -80,6 +85,8 @@ export default function SmoothScroll() {
       window.removeEventListener("load", refresh);
       document.removeEventListener("click", onClick);
       window.removeEventListener("tres:age-ok", onAge);
+      window.removeEventListener("tres:scroll-lock", onLock);
+      window.removeEventListener("tres:scroll-unlock", onUnlock);
       gsap.ticker.remove(raf);
       lenis.destroy();
     };

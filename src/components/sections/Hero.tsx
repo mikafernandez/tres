@@ -96,7 +96,7 @@ function HeroScene({
 
     const settled = THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
     // the falling bottle pushes "TR" and "ES" apart and lands in the gap (desktop; on phones the word sits above it)
-    const gap = wide ? 3.6 * s.split : 0;
+    const gap = wide ? 3.0 * s.split : 0;
     const half = (letters.current.length - 1) / 2;
     letters.current.forEach((L, i) => {
       if (!L.group || !L.white) return;
@@ -126,8 +126,9 @@ function HeroScene({
         <group ref={word}>
           <WordmarkLetters
             text={brand.wordmark}
-            width={wide ? 16.5 : 8.4}
+            width={wide ? 15.5 : 8.4}
             // facets run the full height of the frame, behind the letters
+            tracking={wide ? 1.1 : 0.25}
             facetHeight={16}
             facetY={wide ? -0.7 : -2.85}
             images={PHOTOS}
@@ -159,8 +160,7 @@ export default function Hero() {
   const [lettersReady, setLettersReady] = useState(false);
   const onLetters = useCallback(() => setLettersReady(true), []);
   const near = useNearViewport(section, "20% 0px");
-  const { webgl, quality, ready } = useRuntime();
-  const [touched, setTouched] = useState(false);
+  const { webgl, quality } = useRuntime();
   const [live, setLive] = useState(true);
   const [reduced, setReduced] = useState(false);
   const animated = webgl === true && !reduced;
@@ -184,26 +184,71 @@ export default function Hero() {
     if (!animated || !ageOk || !lettersReady) return;
     const st = stage.current;
     const ctx = gsap.context(() => {
-      // 1) four portrait facets fade in, the clips already running behind the white letters
-      // 2) the bottle drops in from above and hits: shockwave, flash, light on
-      // 3) the footage flies into the letters (the mask closes onto them)
-      const hit = 1.9; // time to see the footage behind the letters before the drop
-      // starts once the age gate has faded (450 ms)
-      const tl = gsap.timeline({ delay: 0.45, onComplete: () => setLive(false) });
+      // 1) the four clip columns with TRES in front fade in and hold
+      // 2) the first attempt to scroll freezes the page; the bottle drops in and hits:
+      //    it pushes R and E apart, shockwave, flash, light on
+      // 3) the footage flies into the letters (the mask closes onto them); then scrolling is free
+      const intro = gsap.timeline({ delay: 0.45 }); // starts once the age gate has faded
       st.tiles.forEach((_, i) => {
-        tl.fromTo(st.tiles, { [i]: 0 }, { [i]: 1, duration: 0.6, ease: "power2.out" }, 0.1 + i * 0.08);
+        intro.fromTo(st.tiles, { [i]: 0 }, { [i]: 1, duration: 0.6, ease: "power2.out" }, 0.1 + i * 0.08);
       });
-      tl.fromTo(st, { drop: 0 }, { drop: 1, duration: 0.42, ease: "power3.in" }, hit - 0.42)
+      intro.fromTo("[data-opener-hint]", { autoAlpha: 0, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0.8);
+
+      const hit = 0.85;
+      const drop = gsap.timeline({
+        paused: true,
+        onComplete: () => {
+          setLive(false);
+          unlock();
+        },
+      });
+      // a slower, heavier fall
+      drop
+        .fromTo(st, { drop: 0 }, { drop: 1, duration: 0.85, ease: "power2.in" }, 0)
         // the bottle forces the word apart just before it lands
-        .fromTo(st, { split: 0 }, { split: 1, duration: 0.38, ease: "power4.out" }, hit - 0.2)
-        .fromTo(pose.current, { spin: -1.4 }, { spin: 0, duration: 1.6, ease: "expo.out" }, hit - 0.42)
+        .fromTo(st, { split: 0 }, { split: 1, duration: 0.5, ease: "power3.out" }, hit - 0.32)
+        .fromTo(pose.current, { spin: -1.4 }, { spin: 0, duration: 1.8, ease: "expo.out" }, 0)
         .fromTo(st, { wave: 0 }, { wave: 1, duration: 0.95, ease: "power2.out" }, hit)
         .fromTo(st, { light: 0 }, { light: 1, duration: 0.6, ease: "expo.out" }, hit)
-        // the cut: the mask closes from the photo edges onto the letters in one decisive move
+        // the cut: the mask closes from the clip edges onto the letters in one decisive move
         .fromTo(st, { mask: 0 }, { mask: 1, duration: 0.7, ease: "expo.out" }, hit + 0.04)
         .fromTo(flash.current, { opacity: 0 }, { opacity: 0.6, duration: 0.05, ease: "none" }, hit)
-        .to(flash.current, { opacity: 0, duration: 0.6, ease: "power2.out" }, hit + 0.05);
-      tl.fromTo("[data-opener]", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.1 }, hit + 0.5);
+        .to(flash.current, { opacity: 0, duration: 0.6, ease: "power2.out" }, hit + 0.05)
+        .to("[data-opener-hint]", { autoAlpha: 0, duration: 0.2 }, 0)
+        .fromTo("[data-opener]", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.8, ease: "power3.out" }, hit + 0.4);
+
+      // the first scroll gesture starts the drop; the page holds still until it has landed
+      const SCROLL_KEYS = new Set(["ArrowDown", "PageDown", "End", " ", "Spacebar"]);
+      let state: "waiting" | "dropping" | "done" = "waiting";
+      const unlock = () => {
+        state = "done";
+        document.documentElement.classList.remove("scroll-locked");
+        window.dispatchEvent(new Event("tres:scroll-unlock"));
+      };
+      const start = (e: Event) => {
+        if (state === "done") return;
+        if (e.type === "wheel" && (e as WheelEvent).deltaY <= 0) return;
+        if (e.type === "keydown" && !SCROLL_KEYS.has((e as KeyboardEvent).key)) return;
+        if (e.cancelable) e.preventDefault();
+        if (state === "dropping") return;
+        state = "dropping";
+        document.documentElement.classList.add("scroll-locked");
+        window.dispatchEvent(new Event("tres:scroll-lock"));
+        drop.play(0);
+      };
+      const opts = { passive: false, capture: true } as const;
+      window.addEventListener("wheel", start, opts);
+      window.addEventListener("touchmove", start, opts);
+      window.addEventListener("keydown", start, opts);
+      // someone who lands further down (an #anchor) skips the show
+      if (window.scrollY > 10) drop.progress(1);
+      // gsap.context runs a returned function on revert
+      const cleanup = () => {
+        window.removeEventListener("wheel", start, opts);
+        window.removeEventListener("touchmove", start, opts);
+        window.removeEventListener("keydown", start, opts);
+        if (state === "dropping") unlock();
+      };
 
       // scroll: opener → hero
       gsap
@@ -223,6 +268,7 @@ export default function Hero() {
         .fromTo("[data-copy-actions]", { pointerEvents: "none" }, { pointerEvents: "auto", duration: 0.01 }, 0.6)
         .to("[data-opener-wrap]", { autoAlpha: 0, y: -16, duration: 0.2 }, 0)
         .to({}, { duration: 0.95 });
+      return cleanup;
     }, section);
     resortTriggers();
     document.fonts?.ready.then(resortTriggers);
@@ -246,7 +292,6 @@ export default function Hero() {
 
     const first = () => {
       p.idle = 0;
-      setTouched(true);
     };
     const down = (e: PointerEvent) => {
       if (pointer !== null) return; // first finger only
@@ -298,15 +343,12 @@ export default function Hero() {
   return (
     <section id="top" ref={section} aria-label={brand.name} className={`relative bg-night ${animated ? "h-[280svh]" : ""}`}>
       <div className="sticky top-0 z-30 flex h-svh min-h-[600px] flex-col justify-end overflow-hidden">
-        {/* 2D bottle until the 3D one has drawn its first frame, then a crossfade */}
-        <div
-          aria-hidden={webgl === true}
-          className={`absolute inset-0 transition-opacity duration-500 ${webgl === true && ready ? "pointer-events-none opacity-0" : "opacity-100"} ${
-            webgl === false ? "md:left-auto md:w-[56%]" : ""
-          }`}
-        >
-          <BottleStage theme="night" className="h-full w-full" fill={webgl === false ? 0.72 : 0.6} label="TRES-Flasche drehen" />
-        </div>
+        {/* without WebGL: the 2D bottle */}
+        {webgl === false && (
+          <div className="absolute inset-0 md:left-auto md:w-[56%]">
+            <BottleStage theme="night" className="h-full w-full" fill={0.72} label="TRES-Flasche drehen" />
+          </div>
+        )}
         {webgl === true && (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
@@ -338,8 +380,8 @@ export default function Hero() {
             <p data-opener className="t-head invisible text-[clamp(1.05rem,1.6vw,1.4rem)] text-salt-2">
               {brand.claim}
             </p>
-            <p data-opener className="t-meta invisible flex flex-col items-center gap-2 text-[0.9rem] text-salt-3">
-              {touched ? "Weiter nach unten" : hero.dragHint}
+            <p data-opener-hint className="t-meta invisible flex flex-col items-center gap-2 text-[0.9rem] text-salt-3">
+              Scrollen
               <span aria-hidden className="block h-8 w-px bg-gradient-to-b from-salt-3 to-transparent" />
             </p>
           </div>

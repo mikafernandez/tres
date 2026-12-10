@@ -78,6 +78,10 @@ html:not([data-age="ok"]) {
   overflow: hidden;
 }
 
+html.scroll-locked {
+  overflow: hidden;
+}
+
 /* ---------- type ---------- */
 
 .t-display {
