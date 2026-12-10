@@ -20,7 +20,8 @@ type Stage = {
   light: number; // 0 dark … 1 lit (drives the light sweep)
   drop: number; // 0 above the frame … 1 landed
   wave: number; // shockwave on the floor, 0 … 1
-  tiles: number[]; // 0 … 1 per photo facet (the quick cuts)
+  tiles: number[]; // 0 … 1 per photo facet
+  split: number; // 0 letters side by side … 1 pushed apart by the bottle
   mask: number; // 0 facets … 1 photo-filled letters
   p: number; // scroll progress opener → hero, 0 … 1
 };
@@ -94,9 +95,13 @@ function HeroScene({
     }
 
     const settled = THREE.MathUtils.lerp(0.95, wide ? 0.85 : 0.3, t);
-    // letters never move on their own: the photo behind each one is cut to its shape
+    // the falling bottle pushes "TR" and "ES" apart and lands in the gap (desktop; on phones the word sits above it)
+    const gap = wide ? 3.6 * s.split : 0;
+    const half = (letters.current.length - 1) / 2;
     letters.current.forEach((L, i) => {
       if (!L.group || !L.white) return;
+      const bx = (L.group.userData.baseX as number | undefined) ?? L.group.position.x;
+      L.group.position.x = bx + (i < half ? -gap / 2 : gap / 2);
       const facet = s.tiles[i] ?? 1;
       const whiteMat = L.white.material as THREE.MeshBasicMaterial;
       if (L.cut) {
@@ -122,7 +127,9 @@ function HeroScene({
           <WordmarkLetters
             text={brand.wordmark}
             width={wide ? 16.5 : 8.4}
-            gap={wide ? 3.5 : 0}
+            // facets run the full height of the frame, behind the letters
+            facetHeight={16}
+            facetY={wide ? -0.7 : -2.85}
             images={PHOTOS}
             videos={CLIPS}
             onReady={onReady}
@@ -147,7 +154,7 @@ export default function Hero() {
   const section = useRef<HTMLElement>(null);
   const drag = useRef<HTMLDivElement>(null);
   const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
-  const stage = useRef<Stage>({ light: 0, drop: 0, wave: 0, tiles: [0, 0, 0, 0], mask: 0, p: 0 });
+  const stage = useRef<Stage>({ light: 0, drop: 0, wave: 0, tiles: [0, 0, 0, 0], split: 0, mask: 0, p: 0 });
   const flash = useRef<HTMLDivElement>(null);
   const [lettersReady, setLettersReady] = useState(false);
   const onLetters = useCallback(() => setLettersReady(true), []);
@@ -166,7 +173,7 @@ export default function Hero() {
     if (prefersReducedMotion()) {
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
       setReduced(true);
-      Object.assign(st, { light: 1, drop: 1, tiles: [1, 1, 1, 1], mask: 1, p: 1 });
+      Object.assign(st, { light: 1, drop: 1, tiles: [1, 1, 1, 1], split: 1, mask: 1, p: 1 });
       pose.current.spin = 0;
       pose.current.idle = 0; // no motion the visitor did not start
       setLive(false);
@@ -187,6 +194,8 @@ export default function Hero() {
         tl.fromTo(st.tiles, { [i]: 0 }, { [i]: 1, duration: 0.6, ease: "power2.out" }, 0.1 + i * 0.08);
       });
       tl.fromTo(st, { drop: 0 }, { drop: 1, duration: 0.42, ease: "power3.in" }, hit - 0.42)
+        // the bottle forces the word apart just before it lands
+        .fromTo(st, { split: 0 }, { split: 1, duration: 0.38, ease: "power4.out" }, hit - 0.2)
         .fromTo(pose.current, { spin: -1.4 }, { spin: 0, duration: 1.6, ease: "expo.out" }, hit - 0.42)
         .fromTo(st, { wave: 0 }, { wave: 1, duration: 0.95, ease: "power2.out" }, hit)
         .fromTo(st, { light: 0 }, { light: 1, duration: 0.6, ease: "expo.out" }, hit)

@@ -26,12 +26,14 @@ type Glyph = {
   h: number; // letter plane height
   th: number; // facet height
   x: number;
+  /** where the letter sits inside its facet, in facet uv (v0, v1) */
+  v0: number;
+  v1: number;
 };
 
 const PX = 600; // font size in canvas pixels
 const CH = 640; // letter canvas height
-const PORTRAIT = 1.55; // facet height : width
-const FIELD_SCALE = 0.5; // distance field resolution relative to the facet canvas
+const FIELD_MAX = 420; // distance field height in pixels (tall facets get a coarser field)
 
 function loadImage(src: string) {
   return new Promise<HTMLImageElement | null>((resolve) => {
@@ -70,6 +72,8 @@ const cutFragment = /* glsl */ `
   uniform sampler2D uField;
   uniform vec2 uRepeat;
   uniform vec2 uOffset;
+  uniform sampler2D uLetter;
+  uniform vec2 uLetterV;
   uniform float uCut;
   uniform float uOpacity;
   varying vec2 vUv;
@@ -80,6 +84,10 @@ const cutFragment = /* glsl */ `
     float t = mix(-0.02, 0.5, uCut);
     float w = max(fwidth(d) * 1.2, 0.0015);
     float a = smoothstep(t - w, t + w, d);
+    // the coarse field moves the mask; the last stretch lands on the exact letter shape
+    float lv = (vUv.y - uLetterV.x) / (uLetterV.y - uLetterV.x);
+    float crisp = (lv >= 0.0 && lv <= 1.0) ? texture2D(uLetter, vec2(vUv.x, lv)).a : 0.0;
+    a = mix(a, crisp, smoothstep(0.82, 1.0, uCut));
     // a darkened photo behind the white letter, a bright one once it is cut out
     vec3 col = fill.rgb * mix(0.62, 1.3, uCut);
     gl_FragColor = vec4(col, a * uOpacity);
@@ -95,6 +103,8 @@ export default function WordmarkLetters({
   text = "TRES",
   width = 15,
   gap = 0,
+  facetHeight = 10,
+  facetY = 0,
   color = "#f3f0e7",
   images,
   videos,
@@ -104,6 +114,9 @@ export default function WordmarkLetters({
   width?: number;
   /** extra space between the two halves of the word */
   gap?: number;
+  /** height of the photo facets (scene units) and their centre relative to the letters */
+  facetHeight?: number;
+  facetY?: number;
   color?: string;
   images?: string[];
   /** optional looping clips that replace the photo fill once they play */
@@ -151,7 +164,9 @@ export default function WordmarkLetters({
         wx.fillStyle = color;
         wx.fillText(ch, 4, CH * 0.86);
 
-        const tileH = Math.round(cw * PORTRAIT);
+        const tileH = Math.round(facetHeight / scale);
+        // letter centre inside the facet canvas (canvas y runs down; the facet centre sits facetY below the letters)
+        const letterMid = tileH / 2 + facetY / scale;
         let edge: THREE.CanvasTexture | null = null;
         let field: THREE.DataTexture | null = null;
         let photo: THREE.Texture | null = null;
@@ -169,17 +184,18 @@ export default function WordmarkLetters({
           edge = canvasTexture(ec);
 
           // distance field over the whole facet, the letter where the white letter stands
-          const fw = Math.max(8, Math.round(cw * FIELD_SCALE));
-          const fh = Math.max(8, Math.round(tileH * FIELD_SCALE));
+          const fs = Math.min(0.5, FIELD_MAX / tileH);
+          const fw = Math.max(8, Math.round(cw * fs));
+          const fh = Math.max(8, Math.round(tileH * fs));
           const mc = document.createElement("canvas");
           mc.width = fw;
           mc.height = fh;
           const mx = mc.getContext("2d", { willReadFrequently: true })!;
-          mx.scale(FIELD_SCALE, FIELD_SCALE);
+          mx.scale(fs, fs);
           setFont(mx);
           mx.textBaseline = "alphabetic";
           mx.fillStyle = "#fff";
-          mx.fillText(ch, 4, (tileH - CH) / 2 + CH * 0.86);
+          mx.fillText(ch, 4, letterMid - CH / 2 + CH * 0.86);
           const px = mx.getImageData(0, 0, fw, fh).data;
           const inside = new Uint8Array(fw * fh);
           for (let k = 0; k < fw * fh; k++) inside[k] = px[k * 4 + 3] > 127 ? 1 : 0;
@@ -215,6 +231,9 @@ export default function WordmarkLetters({
           h: CH * scale,
           th: tileH * scale,
           x,
+          // facet uv runs bottom-up: the letter band, from the canvas rows it occupies
+          v0: 1 - (letterMid + CH / 2) / tileH,
+          v1: 1 - (letterMid - CH / 2) / tileH,
         };
       });
       if (alive) setGlyphs(out);
@@ -226,7 +245,7 @@ export default function WordmarkLetters({
     return () => {
       alive = false;
     };
-  }, [text, width, gap, color, key]);
+  }, [text, width, gap, facetHeight, facetY, color, key]);
 
   // free the previous set of textures whenever they are rebuilt or unmounted
   useEffect(
@@ -256,6 +275,8 @@ export default function WordmarkLetters({
             uField: { value: g.field },
             uRepeat: { value: repeat },
             uOffset: { value: offset },
+            uLetter: { value: g.white },
+            uLetterV: { value: new THREE.Vector2(g.v0, g.v1) },
             uCut: { value: 0 },
             uOpacity: { value: 0 },
           },
@@ -324,7 +345,9 @@ export default function WordmarkLetters({
           <group
             key={`${g.ch}-${i}`}
             ref={(m) => {
-              if (m) slot.group = m;
+              if (!m) return;
+              slot.group = m;
+              m.userData.baseX = g.x; // the hero pushes the halves apart from here
             }}
             position={[g.x, 0, 0]}
           >
@@ -334,7 +357,7 @@ export default function WordmarkLetters({
                   slot.cut = m;
                 }}
                 material={mat}
-                position={[0, 0, -0.01]}
+                position={[0, facetY, -0.01]}
               >
                 <planeGeometry args={[g.w, g.th]} />
               </mesh>
