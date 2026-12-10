@@ -34,8 +34,9 @@ export default function Canvas3D() {
       className="canvas3d"
       style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 20 }}
       frameloop="never"
-      dpr={quality === "high" ? [1, 1.75] : [1, 1.5]}
-      gl={{ alpha: true, antialias: true, localClippingEnabled: true }}
+      dpr={quality === "high" ? [1, 1.75] : [1, 1.25]}
+      // MSAA is the single biggest fill cost on phone GPUs; the low tier goes without
+      gl={{ alpha: true, antialias: quality === "high", localClippingEnabled: true, powerPreference: "high-performance" }}
       eventSource={typeof document !== "undefined" ? document.body : undefined}
       eventPrefix="client"
       aria-hidden

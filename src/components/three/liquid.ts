@@ -24,3 +24,14 @@ export function lowestInnerY(bottom: P, top: P, radius: number): number {
   const side = radius * Math.sqrt(Math.max(0, 1 - axisUp * axisUp));
   return Math.min(bottom.y, top.y) - side;
 }
+
+const MM_TO_UNITS = 0.1; // same scale as geometry.ts
+
+/** World-y of the liquid surface. `radiusUnits` is the inner radius of the
+ *  unscaled model; `scale` the bottle's world scale; `fill` 1 = full, 0 = drunk. */
+export function levelY(bottom: P, top: P, radiusUnits: number, scale: number, fill: number): number {
+  const length = Math.hypot(top.x - bottom.x, top.y - bottom.y, top.z - bottom.z) || 1;
+  const axisUp = (top.y - bottom.y) / length;
+  const empty = fill < 0.02 ? scale : 0; // push the plane clear of the volume
+  return lowestInnerY(bottom, top, radiusUnits * scale) + fillHeight(axisUp) * MM_TO_UNITS * scale * fill - empty;
+}

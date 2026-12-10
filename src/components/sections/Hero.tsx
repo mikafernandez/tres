@@ -59,11 +59,12 @@ function HeroScene({
     const ty = wide ? 0 : 2.7;
 
     if (rig.current) {
-      rig.current.position.set(tx * t, THREE.MathUtils.lerp(-0.9, 0, s.rise) + 0.45 * (1 - t) + ty * t, 0);
-      rig.current.scale.setScalar(THREE.MathUtils.lerp(wide ? 0.94 : 0.8, wide ? 0.92 : 0.5, t));
+      // phones: the word stands above the bottle in the opener, so the bottle never hides it
+      rig.current.position.set(tx * t, THREE.MathUtils.lerp(-0.9, 0, s.rise) + (wide ? 0.45 : -1.05) * (1 - t) + ty * t, 0);
+      rig.current.scale.setScalar(THREE.MathUtils.lerp(wide ? 0.94 : 0.66, wide ? 0.92 : 0.5, t));
     }
     if (word.current) {
-      word.current.position.set(tx * t, 0.9 + ty * t, -5);
+      word.current.position.set(tx * t, wide ? 0.9 + ty * t : THREE.MathUtils.lerp(3.05, 3.4, t), -5);
       word.current.scale.setScalar(THREE.MathUtils.lerp(1, wide ? 0.62 : 0.8, t));
     }
     // opener: the word bends around the bottle like the inside of a drum; it flattens on scroll
@@ -242,7 +243,7 @@ export default function Hero() {
         {webgl === true && (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
-              <HeroScene pose={pose} stage={stage} quality={quality} live={live} />
+              <HeroScene pose={pose} stage={stage} quality={quality} live={live && quality === "high"} />
             </SceneView>
             <div
               ref={drag}

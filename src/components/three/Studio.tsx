@@ -42,11 +42,13 @@ export default function Studio({
   useFrame(() => {
     if (!dimmer) return;
     const v = THREE.MathUtils.clamp(dimmer.current ?? 1, 0, 1);
+    // the environment is only re-captured while `live`; otherwise keep it fully lit
+    const envV = live ? v : 1;
     FORMERS.forEach((f, i) => {
       const m = formers.current[i]?.material as THREE.MeshBasicMaterial | undefined;
-      m?.color.set(f.color).multiplyScalar(f.intensity * v);
+      m?.color.set(f.color).multiplyScalar(f.intensity * envV);
     });
-    (rim.current?.material as THREE.MeshBasicMaterial | undefined)?.color.set(tint).multiplyScalar(2.5 * v);
+    (rim.current?.material as THREE.MeshBasicMaterial | undefined)?.color.set(tint).multiplyScalar(2.5 * envV);
     if (sweep.current) {
       sweep.current.position.x = THREE.MathUtils.lerp(-9, 9, v);
       // brightest mid-sweep, gone when the light is fully on
@@ -84,7 +86,8 @@ export default function Studio({
         {dimmer && <Lightformer ref={sweep} form="rect" intensity={0} position={[-9, 0, 3]} scale={[1.4, 14, 1]} />}
       </Environment>
       {shadow && (
-        <ContactShadows position={[0, floor, 0]} opacity={0.55} scale={8} blur={2.6} far={4} resolution={512} color="#000000" />
+        // rendered once: the bottle only turns on its axis, so its shadow does not change
+        <ContactShadows frames={1} position={[0, floor, 0]} opacity={0.55} scale={8} blur={2.6} far={4} resolution={512} color="#000000" />
       )}
     </>
   );

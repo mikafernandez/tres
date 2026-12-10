@@ -18,11 +18,17 @@ export default function SmoothScroll() {
       return;
     }
 
+    // On touch screens Lenis drives the scroll too, so the fixed 3D canvas and the
+    // page move in the same frame instead of the canvas trailing the native scroll.
+    const touch = window.matchMedia("(pointer: coarse)").matches;
     const lenis = new Lenis({
       duration: 1.05,
       lerp: 0.11,
       wheelMultiplier: 1,
       touchMultiplier: 1.6,
+      syncTouch: touch,
+      syncTouchLerp: 0.085,
+      touchInertiaExponent: 1.7,
     });
 
     lenis.on("scroll", ScrollTrigger.update);

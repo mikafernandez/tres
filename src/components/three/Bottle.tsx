@@ -17,7 +17,7 @@ import {
   capShellGeometry,
   saltGrains,
 } from "./geometry";
-import { fillHeight, lowestInnerY } from "./liquid";
+import { levelY } from "./liquid";
 
 /** Mutable pose of the bottle. Sections tween these values with GSAP;
  *  the bottle eases towards them every frame, so nothing re-renders React. */
@@ -161,6 +161,7 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
       a: new THREE.Vector3(),
       b: new THREE.Vector3(),
       top: new THREE.Vector3(),
+      scale: new THREE.Vector3(),
       o: new THREE.Object3D(),
       t: 0,
     }),
@@ -223,9 +224,8 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
       sp.updateWorldMatrix(true, false);
       const bottom = sp.localToWorld(tmp.a.set(0, MM.innerFloor * U, 0));
       const top = sp.localToWorld(tmp.b.set(0, MM.mouth * U, 0));
-      const len = bottom.distanceTo(top) || 1;
-      const axisUp = (top.y - bottom.y) / len;
-      level.constant = lowestInnerY(bottom, top, INNER_R * U) + fillHeight(axisUp) * U * c.fill - (c.fill < 0.02 ? 1 : 0);
+      const scale = sp.getWorldScale(tmp.scale).y;
+      level.constant = levelY(bottom, top, INNER_R * U, scale, c.fill);
     }
 
     const blend = 1 - Math.exp(-4 * dt);
@@ -282,12 +282,18 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
                   color="#ffffff"
                 />
               ) : (
+                // phones: no transmission pass (a full extra render per frame); a clear coat
+                // with environment reflections reads as glass at a fraction of the cost
                 <meshPhysicalMaterial
-                  transmission={1}
-                  thickness={crystal ? 0.5 : 0.3}
-                  roughness={0.05}
-                  ior={crystal ? 1.52 : 1.57}
                   color="#ffffff"
+                  transparent
+                  opacity={crystal ? 0.14 : 0.09}
+                  roughness={0.04}
+                  metalness={0}
+                  clearcoat={1}
+                  clearcoatRoughness={0.03}
+                  envMapIntensity={1.4}
+                  depthWrite={false}
                 />
               )}
             </mesh>

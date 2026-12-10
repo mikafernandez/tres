@@ -7,6 +7,8 @@ import { SplitText } from "gsap/SplitText";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger, Draggable, SplitText);
+  // the iOS address bar resizes the viewport while scrolling; re-measuring every pin then makes the page jump
+  ScrollTrigger.config({ ignoreMobileResize: true });
 }
 
 /** true, wenn der Nutzer reduzierte Bewegung eingestellt hat */
