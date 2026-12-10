@@ -39,7 +39,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="de" className={`${archivo.variable} antialiased`}>
+    <html lang="de" className={`${archivo.variable} antialiased`} suppressHydrationWarning>
       <body className="min-h-full bg-night text-salt">
         <RuntimeProvider>
           <SmoothScroll />

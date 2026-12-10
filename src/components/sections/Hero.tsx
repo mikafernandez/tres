@@ -51,7 +51,8 @@ function HeroScene({
     if (!s) return;
     light.current = s.light;
     p.current = THREE.MathUtils.damp(p.current, s.p, 8, Math.min(dt, 1 / 20));
-    const t = ease(p.current);
+    // the morph finishes at 55 % of the section; the rest is a calm hold before the film
+    const t = ease(Math.min(1, p.current / 0.55));
     // visible width at the bottle's depth (camera z 21, fov 30)
     const viewW = 2 * 21 * Math.tan(THREE.MathUtils.degToRad(15)) * (size.width / size.height);
     const tx = wide ? viewW * 0.22 : 0;
@@ -152,7 +153,7 @@ export default function Hero() {
         .fromTo("[data-copy] > *", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.07, ease: "power2.out" }, 0.35)
         .fromTo("[data-copy-actions]", { pointerEvents: "none" }, { pointerEvents: "auto", duration: 0.01 }, 0.6)
         .to("[data-opener-wrap]", { autoAlpha: 0, y: -16, duration: 0.2 }, 0)
-        .to({}, { duration: 0.3 });
+        .to({}, { duration: 0.95 });
     }, section);
     document.fonts?.ready.then(() => ScrollTrigger.refresh());
     return () => ctx.revert();
@@ -222,7 +223,7 @@ export default function Hero() {
   }, [webgl]);
 
   return (
-    <section id="top" ref={section} aria-label={brand.name} className={`relative bg-night ${animated ? "h-[210svh]" : ""}`}>
+    <section id="top" ref={section} aria-label={brand.name} className={`relative bg-night ${animated ? "h-[280svh]" : ""}`}>
       <div className="sticky top-0 z-30 flex h-svh min-h-[600px] flex-col justify-end overflow-hidden">
         {webgl !== true ? (
           <div className="absolute inset-x-0 top-0 h-[60svh] md:inset-y-0 md:right-0 md:left-auto md:h-auto md:w-[56%]">
