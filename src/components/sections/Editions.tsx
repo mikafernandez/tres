@@ -7,6 +7,7 @@ import { SceneView, useNearViewport, useRuntime } from "@/components/three/runti
 import { prefersReducedMotion } from "@/lib/gsap";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import type { EditionId } from "@/components/three/textures";
+import { HEIGHT } from "@/components/three/geometry";
 import Studio from "@/components/three/Studio";
 import Backdrop from "@/components/three/Backdrop";
 
@@ -28,10 +29,11 @@ function EditionScene({
   return (
     <>
       <PerspectiveCamera makeDefault fov={30} position={[0, 0.3, 22]} />
-      <Studio tint={glow} floor={-3.7} />
+      {/* the shadow sits just under the standing ring */}
+      <Studio tint={glow} floor={-HEIGHT / 2 - 0.1} />
       <Backdrop color={glow} strength={0.45} />
       <group rotation={[0.12, 0, 0]}>
-        <Bottle pose={pose} quality={quality} glass={glass} edition={edition} />
+        <Bottle pose={pose} quality={quality} glass={glass} edition={edition} withHat />
       </group>
     </>
   );

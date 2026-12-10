@@ -20,7 +20,7 @@ import {
   HEIGHT,
 } from "./geometry";
 import { levelY } from "./liquid";
-import { makeLabelTexture, makeStrawTextures, type EditionId } from "./textures";
+import { labelTexture, strawTextures, type EditionId } from "./textures";
 
 /** Mutable pose of the bottle. Sections tween these values with GSAP;
  *  the bottle eases towards them every frame, so nothing re-renders React. */
@@ -62,13 +62,15 @@ type Props = {
   glass?: "pet" | "crystal";
   /** picks the label */
   edition?: EditionId;
+  /** build the straw hat (only the sections that show it) */
+  withHat?: boolean;
 };
 
 const damp = THREE.MathUtils.damp;
 const HALF = HEIGHT / 2;
 const STREAM = 70;
 
-export default function Bottle({ pose, quality = "high", glass = "pet", edition = "blanco" }: Props) {
+export default function Bottle({ pose, quality = "high", glass = "pet", edition = "blanco", withHat = false }: Props) {
   const geo = useMemo(
     () => ({
       glass: glassGeometry(quality === "high" ? 128 : 72),
@@ -80,8 +82,9 @@ export default function Bottle({ pose, quality = "high", glass = "pet", edition 
     }),
     [quality],
   );
-  const label = useMemo(() => makeLabelTexture(edition), [edition]);
-  const straw = useMemo(() => makeStrawTextures(quality === "high" ? 1024 : 512), [quality]);
+  // shared, cached textures: not disposed here
+  const label = useMemo(() => labelTexture(edition, quality), [edition, quality]);
+  const straw = useMemo(() => (withHat ? strawTextures() : null), [withHat]);
   // objects passed as props are not disposed by R3F; free them when the view unmounts
   useEffect(
     () => () => {
@@ -95,14 +98,7 @@ export default function Bottle({ pose, quality = "high", glass = "pet", edition 
     },
     [geo],
   );
-  useEffect(() => () => label.dispose(), [label]);
-  useEffect(
-    () => () => {
-      straw.map.dispose();
-      straw.bump.dispose();
-    },
-    [straw],
-  );
+
   const level = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
 
   const root = useRef<THREE.Group>(null);
@@ -378,17 +374,19 @@ export default function Bottle({ pose, quality = "high", glass = "pet", edition 
               </group>
 
               {/* the straw hat: brim at the mouth, crown over the cap */}
-              <group ref={hat} visible={false}>
-                <mesh geometry={geo.hat.crown}>
-                  <meshStandardMaterial map={straw.map} bumpMap={straw.bump} bumpScale={1.4} roughness={0.86} side={THREE.DoubleSide} />
-                </mesh>
-                <mesh geometry={geo.hat.brim}>
-                  <meshStandardMaterial map={straw.map} bumpMap={straw.bump} bumpScale={1.4} roughness={0.86} side={THREE.DoubleSide} />
-                </mesh>
-                <mesh geometry={geo.hat.band}>
-                  <meshStandardMaterial color="#c8dd4c" roughness={0.6} side={THREE.DoubleSide} />
-                </mesh>
-              </group>
+              {straw && (
+                <group ref={hat} visible={false}>
+                  <mesh geometry={geo.hat.crown}>
+                    <meshStandardMaterial map={straw.map} bumpMap={straw.bump} bumpScale={1.4} roughness={0.86} side={THREE.DoubleSide} />
+                  </mesh>
+                  <mesh geometry={geo.hat.brim}>
+                    <meshStandardMaterial map={straw.map} bumpMap={straw.bump} bumpScale={1.4} roughness={0.86} side={THREE.DoubleSide} />
+                  </mesh>
+                  <mesh geometry={geo.hat.band}>
+                    <meshStandardMaterial color="#c8dd4c" roughness={0.6} side={THREE.DoubleSide} />
+                  </mesh>
+                </group>
+              )}
             </group>
           </group>
         </group>

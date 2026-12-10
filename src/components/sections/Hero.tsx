@@ -93,13 +93,20 @@ function HeroScene({
     // squarer screens: the bottle moves further right so the headline keeps clear of it
     const aspect = size.width / size.height;
     const tx = wide ? viewW * THREE.MathUtils.lerp(0.3, 0.22, THREE.MathUtils.clamp((aspect - 1.05) / 0.5, 0, 1)) : 0;
-    const ty = wide ? -0.35 : 2.5; // the hat adds height on top: centre the whole figure, not the glass
-
+    // phones, hero frame: the bottle fits the measured band between the nav and the headline,
+    // so short screens get a smaller bottle instead of one behind the copy
+    const k0 = (2 * 21 * Math.tan(THREE.MathUtils.degToRad(15))) / size.height; // units per px at z = 0
+    const bandTop = layout.current.navH + 12;
+    const bandBottom = layout.current.copyTop - 16;
+    const figure = HEIGHT + 0.35; // glass plus the hat's crown above the cap
+    const scPhone = THREE.MathUtils.clamp(((bandBottom - bandTop) * k0) / figure, 0.2, 0.4);
+    const yPhone = 0.2 + (size.height / 2 - (bandTop + bandBottom) / 2) * k0 - 0.17 * scPhone;
+    const ty = wide ? -0.35 : yPhone; // the hat adds height on top: centre the whole figure, not the glass
 
     // phones: the word stands above the bottle in the opener, so the bottle never hides it
-    const landY = (wide ? 0.55 : -0.9) * (1 - t) + ty * t;
+    const landY = (wide ? 0.55 : -0.75) * (1 - t) + ty * t;
     // the miniature with its hat is taller than it is wide: sized so hat and base clear the nav and the claim
-    const sc = THREE.MathUtils.lerp(wide ? 0.72 : 0.52, wide ? 0.66 : 0.46, t);
+    const sc = THREE.MathUtils.lerp(wide ? 0.72 : 0.44, wide ? 0.66 : scPhone, t);
     if (rig.current) {
       rig.current.position.set(tx * t, THREE.MathUtils.lerp(11, landY, s.drop), 0);
       rig.current.scale.setScalar(sc);
@@ -133,7 +140,7 @@ function HeroScene({
       const edgePx = size.width >= 768 ? Math.max(0, (size.width - 1440) / 2) + 40 : 20; // md:px-10 / px-5
       const XL = (edgePx / size.width - 0.5) * viewW5;
       // the gap must clear the bottle (2.7 units wide at scale 1, at z = 0) with a margin
-      const c = 1.3 * 2.7 * 0.74 * (viewW5 / viewW); // Ø 27 mm at the bottle's opener scale
+      const c = 1.12 * 4.6 * 0.72 * (viewW5 / viewW); // the Ø 46 mm hat brim at the bottle's opener scale
       G = Math.max(3.0, (c * inkW) / Math.max(0.5, -2 * XL - c));
       // opener: centred, sized so the split word runs exactly from the left edge to the right one
       const s0 = (-2 * XL) / (inkW + G);
@@ -217,7 +224,7 @@ function HeroScene({
         </group>
         <group ref={rig}>
           <group rotation={[0.08, 0, 0]}>
-            <Bottle pose={pose} quality={quality} />
+            <Bottle pose={pose} quality={quality} withHat />
           </group>
         </group>
         {/* shockwave where the bottle lands */}

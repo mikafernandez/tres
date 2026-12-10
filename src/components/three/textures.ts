@@ -124,27 +124,44 @@ export function drawStraw(color: CanvasRenderingContext2D, bump: CanvasRendering
   grain(color, size, size, 14, 3);
 }
 
-/** The edition's label as a texture; redrawn once the real font has loaded. */
-export function makeLabelTexture(edition: EditionId) {
+/** Label canvas size per quality tier: phones get a quarter of the pixels. */
+export function labelSize(quality: "high" | "low") {
+  return quality === "high" ? { w: 2048, h: 576 } : { w: 1024, h: 288 };
+}
+
+// Built once per edition and tier and shared by every view: switching editions or scrolling a
+// scene back into view never redraws a canvas. Four editions × two tiers is the whole set.
+const labels = new Map<string, THREE.CanvasTexture>();
+let strawSet: { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } | null = null;
+
+/** The edition's label as a shared texture; redrawn once if the real font arrives later. */
+export function labelTexture(edition: EditionId, quality: "high" | "low") {
+  const key = `${edition}-${quality}`;
+  const hit = labels.get(key);
+  if (hit) return hit;
+  const { w, h } = labelSize(quality);
   const c = document.createElement("canvas");
-  c.width = 2048;
-  c.height = 576;
+  c.width = w;
+  c.height = h;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const draw = () => {
     const ctx = c.getContext("2d") as Ctx | null;
     if (!ctx) return;
-    drawLabel(ctx, c.width, c.height, edition, getComputedStyle(document.body).fontFamily);
+    drawLabel(ctx, w, h, edition, getComputedStyle(document.body).fontFamily);
     tex.needsUpdate = true;
   };
   draw();
-  document.fonts?.ready.then(draw);
+  if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(draw);
+  labels.set(key, tex);
   return tex;
 }
 
-/** Straw colour and bump maps for the hat. */
-export function makeStrawTextures(size = 1024) {
+/** Straw colour and bump maps for the hat, shared (512 px: the hat is small on screen). */
+export function strawTextures() {
+  if (strawSet) return strawSet;
+  const size = 512;
   const make = () => {
     const c = document.createElement("canvas");
     c.width = c.height = size;
@@ -161,5 +178,6 @@ export function makeStrawTextures(size = 1024) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   const bumpMap = new THREE.CanvasTexture(bc);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  return { map, bump: bumpMap };
+  strawSet = { map, bump: bumpMap };
+  return strawSet;
 }

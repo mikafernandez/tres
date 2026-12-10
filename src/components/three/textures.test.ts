@@ -14,3 +14,9 @@ test("blanco reads Mexican Original, every label carries only site facts", () =>
   assert.equal(labelSpec("chili").name, "Chili");
   assert.equal(labelSpec("cristal").sub, "Tequila · 20 ml · 38 % vol");
 });
+
+test("phones get a smaller label canvas", async () => {
+  const { labelSize } = await import("./textures.ts");
+  assert.deepEqual(labelSize("high"), { w: 2048, h: 576 });
+  assert.deepEqual(labelSize("low"), { w: 1024, h: 288 });
+});
