@@ -177,8 +177,18 @@ export default function Film() {
           </div>
         ))}
 
+        {/* the whole story in reading order for screen readers; the animated layers below are decoration */}
+        <ol className="sr-only">
+          {film.scenes.map((s) => (
+            <li key={s.id}>
+              {s.time}, {s.place}: {s.line} {s.punch}
+            </li>
+          ))}
+          <li>{film.finale.line}</li>
+        </ol>
+
         {/* captions above all scenes */}
-        <div className="absolute inset-x-0 bottom-[12svh] z-10 mx-auto max-w-[1440px] px-5 md:bottom-[16svh] md:px-10">
+        <div aria-hidden className="absolute inset-x-0 bottom-[12svh] z-10 mx-auto max-w-[1440px] px-5 md:bottom-[16svh] md:px-10">
           <div className="relative min-h-[11rem] md:min-h-[13rem]">
             {film.scenes.map((s) => (
               <div key={s.id} data-caption className="absolute inset-x-0 bottom-0 max-w-[44rem]">
@@ -197,7 +207,7 @@ export default function Film() {
         </div>
 
         {/* finale: three things become one */}
-        <div data-finale className="invisible absolute inset-0 z-20 grid place-items-center bg-night">
+        <div data-finale aria-hidden className="absolute inset-0 z-20 grid place-items-center bg-night">
           <div className="flex flex-col items-center">
             <div className="relative grid h-40 w-64 place-items-center text-salt md:h-52">
               <span data-icon className="absolute top-1/2 left-1/2 block h-24 w-16 md:h-32 md:w-20"><Shaker /></span>
@@ -208,7 +218,6 @@ export default function Film() {
             <p data-finale-line className="t-display mt-10 px-5 text-center text-[clamp(2.4rem,6vw,5.5rem)]">
               {film.finale.line}
             </p>
-            <p className="sr-only">{film.finale.items.join(", ")}</p>
           </div>
         </div>
 

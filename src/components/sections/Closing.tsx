@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { contact, partner, preorder } from "@/content/product";
+import { waitlistError } from "@/lib/waitlist";
 
 type State = "idle" | "sending" | "done" | "error";
 
@@ -20,16 +21,12 @@ export default function Closing() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) throw new Error(data.error ?? "Fehlgeschlagen");
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !data?.ok) throw data ?? new Error("bad response");
       setState("done");
-    } catch (err) {
+    } catch (cause) {
       setState("error");
-      setMessage(
-        err instanceof Error && err.message !== "Failed to fetch"
-          ? err.message
-          : "Die Adresse konnte gerade nicht gespeichert werden. Bitte später noch einmal versuchen.",
-      );
+      setMessage(waitlistError(cause));
     }
   }
 

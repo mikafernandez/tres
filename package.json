@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "renders": "node scripts/renders.mjs",
-    "test": "node --test src/**/*.test.ts"
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

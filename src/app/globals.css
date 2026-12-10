@@ -53,6 +53,11 @@ body {
   color: var(--color-ink);
 }
 
+/* sections focused by anchor links get no ring; controls keep theirs */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-lime);
   outline-offset: 3px;

@@ -66,6 +66,9 @@ export default function WordmarkLetters({
     };
   }, [text, width, color]);
 
+  // free the previous set of letter textures whenever they are rebuilt or unmounted
+  useEffect(() => () => glyphs.forEach((g) => g.tex.dispose()), [glyphs]);
+
   useEffect(() => {
     if (glyphs.length && meshes.length >= glyphs.length) onReady?.(meshes.slice(0, glyphs.length));
   }, [glyphs, meshes, onReady]);

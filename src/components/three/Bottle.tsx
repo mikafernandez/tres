@@ -123,6 +123,17 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
     [quality],
   );
   const label = useLabelTexture(wordmark);
+  // objects passed as props are not disposed by R3F; free them when the view unmounts
+  useEffect(
+    () => () => {
+      geo.glass.dispose();
+      geo.inner.dispose();
+      geo.lime.dispose();
+      geo.shell.dispose();
+    },
+    [geo],
+  );
+  useEffect(() => () => label.dispose(), [label]);
   const level = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), []);
 
   const root = useRef<THREE.Group>(null);

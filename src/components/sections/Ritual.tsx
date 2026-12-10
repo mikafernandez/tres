@@ -56,9 +56,12 @@ export default function Ritual() {
 
   return (
     <section ref={root} id="ablauf" aria-labelledby="ablauf-title" className="relative bg-night">
-      <div className="mx-auto grid max-w-[1440px] px-5 md:grid-cols-2 md:gap-10 md:px-10">
+      {/* block on phones so the sticky stage sticks for the whole section, not just its grid row */}
+      <div className="mx-auto max-w-[1440px] px-5 md:grid md:grid-cols-2 md:gap-10 md:px-10">
         {/* sticky stage */}
-        <div className="sticky top-16 z-0 h-[42svh] md:top-0 md:order-2 md:h-svh">
+        <div
+          className={`sticky top-16 z-[15] h-[42svh] bg-night md:top-0 md:z-0 md:order-2 md:h-svh md:bg-transparent ${webgl === false ? "hidden" : ""}`}
+        >
           {webgl && (
             <SceneView active={near} className="pointer-events-none absolute inset-0">
               <RitualScene pose={pose} quality={quality} />
@@ -74,7 +77,7 @@ export default function Ritual() {
           </ol>
         </div>
 
-        <div className="relative z-30 md:order-1">
+        <div className="relative z-10 md:z-30 md:order-1">
           <h2 id="ablauf-title" className="t-display pt-10 text-[clamp(2.2rem,4.4vw,4.4rem)] md:pt-[22svh]">
             {ritual.title}
           </h2>
@@ -83,7 +86,7 @@ export default function Ritual() {
               key={s.verb}
               data-step
               className={`flex min-h-[62svh] flex-col justify-center py-10 transition-opacity duration-300 md:min-h-[80svh] ${
-                i === step ? "opacity-100" : "opacity-35"
+                webgl === false || i === step ? "opacity-100" : "opacity-35"
               }`}
             >
               <h3 className="t-display text-[clamp(3rem,8vw,7rem)] text-tequila">{s.verb}</h3>

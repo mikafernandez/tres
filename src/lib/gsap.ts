@@ -15,4 +15,11 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Pins created late (after WebGL detection) shift everything below them:
+ *  put all triggers back into page order and measure again. */
+export function resortTriggers() {
+  ScrollTrigger.sort();
+  ScrollTrigger.refresh();
+}
+
 export { gsap, ScrollTrigger, Draggable, SplitText };

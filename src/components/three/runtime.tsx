@@ -5,13 +5,24 @@ import { View } from "@react-three/drei";
 
 type Quality = "high" | "low";
 type Runtime = {
-  /** null until detected on the client */
+  /** null until detected on the client; false after a lost context or a renderer error */
   webgl: boolean | null;
+  setWebgl: (v: boolean) => void;
   quality: Quality;
   setQuality: (q: Quality) => void;
+  /** true once the canvas has drawn its first frame (shaders compiled) */
+  ready: boolean;
+  setReady: (v: boolean) => void;
 };
 
-const Ctx = createContext<Runtime>({ webgl: null, quality: "high", setQuality: () => {} });
+const Ctx = createContext<Runtime>({
+  webgl: null,
+  setWebgl: () => {},
+  quality: "high",
+  setQuality: () => {},
+  ready: false,
+  setReady: () => {},
+});
 
 export function detectWebGL(): boolean {
   try {
@@ -25,6 +36,7 @@ export function detectWebGL(): boolean {
 export function RuntimeProvider({ children }: { children: React.ReactNode }) {
   const [webgl, setWebgl] = useState<boolean | null>(null);
   const [quality, setQuality] = useState<Quality>("high");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     // detection only runs in the browser, after hydration
@@ -34,7 +46,10 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  const value = useMemo(() => ({ webgl, quality, setQuality }), [webgl, quality]);
+  const value = useMemo(
+    () => ({ webgl, setWebgl, quality, setQuality, ready, setReady }),
+    [webgl, quality, ready],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -46,14 +61,20 @@ export function useNearViewport(ref: React.RefObject<Element | null>, margin = "
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: margin });
+    const io = new IntersectionObserver((entries) => setNear(entries[entries.length - 1].isIntersecting), {
+      rootMargin: margin,
+    });
     io.observe(el);
     return () => io.disconnect();
   }, [ref, margin]);
   return near;
 }
 
-/** drei View that only mounts its scene while `active`; plain box without WebGL. */
+/** drei View for one section. On desktop (high quality) the scene only mounts
+ *  near the viewport, because the transmission material renders its buffer
+ *  every frame. On phones (low quality) it stays mounted and is just hidden:
+ *  remounting would leave a transmission render target behind for every new
+ *  camera. Without WebGL it is a plain box. */
 export function SceneView({
   className,
   active,
@@ -64,11 +85,17 @@ export function SceneView({
   active: boolean;
   children: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLDivElement>, "children">) {
-  const { webgl } = useRuntime();
+  const { webgl, quality } = useRuntime();
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    /* eslint-disable-next-line react-hooks/set-state-in-effect */
+    if (active) setSeen(true);
+  }, [active]);
   if (!webgl) return <div className={className} {...rest} />;
+  const mounted = quality === "low" ? seen : active;
   return (
     <View className={className} visible={active} {...rest}>
-      {active ? children : null}
+      {mounted ? children : null}
     </View>
   );
 }

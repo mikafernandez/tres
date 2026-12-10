@@ -10,16 +10,25 @@ import { useRuntime } from "./runtime";
  *  so the view scissor always matches the DOM position of this frame. */
 function TickerDriver() {
   const advance = useThree((s) => s.advance);
+  const { setReady } = useRuntime();
   useEffect(() => {
-    const tick = (time: number) => advance(time);
+    let first = true;
+    const tick = (time: number) => {
+      advance(time);
+      if (first) {
+        first = false;
+        // shaders are compiled after the first drawn frame; placeholders may go now
+        requestAnimationFrame(() => setReady(true));
+      }
+    };
     gsap.ticker.add(tick);
     return () => gsap.ticker.remove(tick);
-  }, [advance]);
+  }, [advance, setReady]);
   return null;
 }
 
 export default function Canvas3D() {
-  const { quality, setQuality } = useRuntime();
+  const { quality, setQuality, setWebgl, setReady } = useRuntime();
   return (
     <Canvas
       className="canvas3d"
@@ -30,6 +39,14 @@ export default function Canvas3D() {
       eventSource={typeof document !== "undefined" ? document.body : undefined}
       eventPrefix="client"
       aria-hidden
+      onCreated={({ gl }) => {
+        // a lost context (GPU reset, memory pressure on phones) drops the page to its 2D fallback
+        gl.domElement.addEventListener("webglcontextlost", (e) => {
+          e.preventDefault();
+          setReady(false);
+          setWebgl(false);
+        });
+      }}
     >
       <TickerDriver />
       <PerformanceMonitor onDecline={() => setQuality("low")} />

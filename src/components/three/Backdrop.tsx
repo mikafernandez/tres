@@ -14,6 +14,7 @@ export default function Backdrop({ color = "#e0a43c", strength = 0.55, z = -7, s
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }, []);
+  useEffect(() => () => tex.dispose(), [tex]);
   useEffect(() => {
     const c = tex.image as HTMLCanvasElement;
     const ctx = c.getContext("2d");

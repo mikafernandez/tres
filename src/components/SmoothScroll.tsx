@@ -40,7 +40,12 @@ export default function SmoothScroll() {
       const el = document.querySelector(id);
       if (!el) return;
       e.preventDefault();
-      lenis.scrollTo(el as HTMLElement, { offset: -8, duration: 1.1 });
+      const target = el as HTMLElement;
+      lenis.scrollTo(target, { offset: -8, duration: 1.1 });
+      // keyboard and screen-reader users land where the link points, and the URL says so
+      if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+      history.pushState(null, "", id);
     };
     document.addEventListener("click", onClick);
 

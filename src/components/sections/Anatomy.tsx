@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PerspectiveCamera } from "@react-three/drei";
 import { anatomy } from "@/content/product";
-import { gsap, prefersReducedMotion } from "@/lib/gsap";
+import { gsap, prefersReducedMotion, resortTriggers } from "@/lib/gsap";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
@@ -30,16 +30,20 @@ export default function Anatomy() {
   const { webgl, quality } = useRuntime();
   const [active, setActive] = useState(0);
   const [reduced, setReduced] = useState(false);
+  // without WebGL there is nothing to pin next to the text: show the list in full
+  const still = reduced || webgl === false;
 
   useEffect(() => {
-    const el = root.current;
-    if (!el) return;
     if (prefersReducedMotion()) {
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
       setReduced(true);
       Object.assign(pose.current, { explode: 1, lidOpen: 0.6, spin: 0.5 });
-      return;
     }
+  }, []);
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el || webgl !== true || prefersReducedMotion()) return;
     const n = anatomy.parts.length;
     const p = pose.current;
     const ctx = gsap.context(() => {
@@ -62,47 +66,52 @@ export default function Anatomy() {
         .to(p, { explode: 1, duration: 3, ease: "power2.inOut" }, 0)
         .to(p, { spin: 1.4, duration: 10 }, 0);
     }, el);
-    return () => ctx.revert();
-  }, []);
+    resortTriggers();
+    return () => {
+      ctx.revert();
+      resortTriggers();
+    };
+  }, [webgl]);
 
   return (
     <section ref={root} id="aufbau" aria-labelledby="aufbau-title" className="relative bg-night">
-      <div data-stage className="relative mx-auto grid min-h-svh max-w-[1440px] content-start gap-4 px-5 pt-20 pb-8 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:content-center md:items-center md:gap-10 md:px-10 md:py-0">
+      <div
+        data-stage
+        className={`relative mx-auto grid max-w-[1440px] content-start gap-4 px-5 pt-20 pb-8 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:content-center md:items-center md:gap-10 md:px-10 md:py-0 ${
+          still ? "py-24 md:py-32" : "min-h-svh"
+        }`}
+      >
         <div className="relative z-30 order-2 md:order-1">
           <h2 id="aufbau-title" className="t-display text-[clamp(2.2rem,4.4vw,4.4rem)]">
             {anatomy.title}
           </h2>
-          <p className="t-text mt-5 max-w-[32rem] text-salt-2 max-md:hidden">{anatomy.intro}</p>
+          <p className={`t-text mt-5 max-w-[32rem] text-salt-2 ${still ? "" : "max-md:hidden"}`}>{anatomy.intro}</p>
 
           <ol className="mt-4 grid md:mt-10 md:gap-1">
             {anatomy.parts.map((part, i) => {
-              const on = reduced || i === active;
+              const on = still || i === active;
+              // stacked in one cell on phones while pinned; inactive parts stay readable for screen readers
+              const cell = still ? "" : "max-md:col-start-1 max-md:row-start-1 max-md:border-t-0";
               return (
                 <li
                   key={part.id}
-                  aria-current={!reduced && on ? "step" : undefined}
-                  className={`border-t border-night-3 py-4 transition-opacity duration-300 max-md:col-start-1 max-md:row-start-1 max-md:border-t-0 ${
-                    on ? "opacity-100" : "opacity-30 max-md:invisible max-md:opacity-0"
-                  } ${reduced ? "max-md:visible max-md:row-auto max-md:opacity-100" : ""}`}
+                  aria-current={!still && on ? "step" : undefined}
+                  className={`border-t border-night-3 py-4 transition-opacity duration-300 ${cell} ${
+                    on ? "opacity-100" : "opacity-30 max-md:pointer-events-none max-md:opacity-0"
+                  }`}
                 >
                   <div className="flex items-baseline justify-between gap-6">
                     <h3 className="t-head text-[1.35rem] md:text-[1.5rem]">{part.name}</h3>
                     <span className="t-meta shrink-0 text-[0.95rem] text-tequila">{part.fact}</span>
                   </div>
-                  <p
-                    className={`t-text mt-2 max-w-[34rem] text-[1rem] text-salt-2 md:grid md:transition-[grid-template-rows,opacity] md:duration-300 ${
-                      on ? "" : "md:hidden"
-                    }`}
-                  >
-                    {part.body}
-                  </p>
+                  <p className={`t-text mt-2 max-w-[34rem] text-[1rem] text-salt-2 ${on ? "" : "md:sr-only"}`}>{part.body}</p>
                 </li>
               );
             })}
           </ol>
         </div>
 
-        <div className="relative order-1 h-[44svh] min-h-[300px] md:order-2 md:h-svh">
+        <div className={`relative order-1 h-[44svh] min-h-[300px] md:order-2 md:h-svh ${webgl === false ? "hidden" : ""}`}>
           {webgl && (
             <SceneView active={near} className="pointer-events-none absolute inset-0">
               <AnatomyScene pose={pose} quality={quality} />

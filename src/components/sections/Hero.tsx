@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { brand, hero } from "@/content/product";
-import { gsap, ScrollTrigger, prefersReducedMotion } from "@/lib/gsap";
+import { gsap, prefersReducedMotion, resortTriggers } from "@/lib/gsap";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
@@ -105,7 +105,7 @@ export default function Hero() {
   const pose = useRef<BottlePose>({ ...defaultPose(), idle: 0.28, spin: -2.6 });
   const stage = useRef<Stage>({ light: 0, rise: 0, letters: [0, 0, 0, 0], p: 0 });
   const near = useNearViewport(section, "20% 0px");
-  const { webgl, quality } = useRuntime();
+  const { webgl, quality, ready } = useRuntime();
   const [touched, setTouched] = useState(false);
   const [live, setLive] = useState(true);
   const [reduced, setReduced] = useState(false);
@@ -119,6 +119,7 @@ export default function Hero() {
       setReduced(true);
       Object.assign(st, { light: 1, rise: 1, letters: [1, 1, 1, 1], p: 1 });
       pose.current.spin = 0;
+      pose.current.idle = 0; // no motion the visitor did not start
       setLive(false);
     }
   }, []);
@@ -155,8 +156,12 @@ export default function Hero() {
         .to("[data-opener-wrap]", { autoAlpha: 0, y: -16, duration: 0.2 }, 0)
         .to({}, { duration: 0.95 });
     }, section);
-    document.fonts?.ready.then(() => ScrollTrigger.refresh());
-    return () => ctx.revert();
+    resortTriggers();
+    document.fonts?.ready.then(resortTriggers);
+    return () => {
+      ctx.revert();
+      resortTriggers();
+    };
   }, [animated]);
 
   // drag to rotate, with inertia; arrows rotate in 15° steps
@@ -225,11 +230,16 @@ export default function Hero() {
   return (
     <section id="top" ref={section} aria-label={brand.name} className={`relative bg-night ${animated ? "h-[280svh]" : ""}`}>
       <div className="sticky top-0 z-30 flex h-svh min-h-[600px] flex-col justify-end overflow-hidden">
-        {webgl !== true ? (
-          <div className="absolute inset-x-0 top-0 h-[60svh] md:inset-y-0 md:right-0 md:left-auto md:h-auto md:w-[56%]">
-            <BottleStage theme="night" className="h-full w-full" fill={0.72} label="TRES-Flasche drehen" />
-          </div>
-        ) : (
+        {/* 2D bottle until the 3D one has drawn its first frame, then a crossfade */}
+        <div
+          aria-hidden={webgl === true}
+          className={`absolute inset-0 transition-opacity duration-500 ${webgl === true && ready ? "pointer-events-none opacity-0" : "opacity-100"} ${
+            webgl === false ? "md:left-auto md:w-[56%]" : ""
+          }`}
+        >
+          <BottleStage theme="night" className="h-full w-full" fill={webgl === false ? 0.72 : 0.6} label="TRES-Flasche drehen" />
+        </div>
+        {webgl === true && (
           <>
             <SceneView active={near} className="pointer-events-none absolute inset-0">
               <HeroScene pose={pose} stage={stage} quality={quality} live={live} />

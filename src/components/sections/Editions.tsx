@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PerspectiveCamera } from "@react-three/drei";
 import { editions } from "@/content/product";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
+import { prefersReducedMotion } from "@/lib/gsap";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
 import Backdrop from "@/components/three/Backdrop";
@@ -59,13 +60,25 @@ export default function Editions() {
     if (focus) tabs.current[i]?.focus();
   };
 
-  // slide the pill under the active tab
+  useEffect(() => {
+    if (prefersReducedMotion()) pose.current.idle = 0;
+  }, []);
+
+  // slide the pill under the active tab; re-measure when fonts or the layout change
   useLayoutEffect(() => {
-    const t = tabs.current[index];
-    const el = pill.current;
-    if (!t || !el) return;
-    el.style.width = `${t.offsetWidth}px`;
-    el.style.transform = `translateX(${t.offsetLeft}px)`;
+    const place = () => {
+      const t = tabs.current[index];
+      const el = pill.current;
+      if (!t || !el) return;
+      el.style.width = `${t.offsetWidth}px`;
+      el.style.transform = `translate(${t.offsetLeft}px, ${t.offsetTop - 4}px)`;
+    };
+    place();
+    const list = pill.current?.parentElement;
+    const ro = list ? new ResizeObserver(place) : null;
+    if (list) ro?.observe(list);
+    document.fonts?.ready.then(place);
+    return () => ro?.disconnect();
   }, [index]);
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -97,7 +110,7 @@ export default function Editions() {
             role="tablist"
             aria-label="Sorten"
             onKeyDown={onKey}
-            className="relative mt-10 inline-flex flex-wrap rounded-full bg-black/25 p-1"
+            className="relative mt-10 inline-flex max-w-full flex-nowrap overflow-x-auto rounded-full bg-black/25 p-1 [scrollbar-width:none]"
           >
             <span
               ref={pill}
@@ -116,7 +129,7 @@ export default function Editions() {
                 aria-controls="sorten-panel"
                 tabIndex={i === index ? 0 : -1}
                 onClick={() => select(i)}
-                className={`relative z-10 min-h-11 rounded-full px-4 text-[0.98rem] font-semibold transition-colors duration-300 md:px-5 ${
+                className={`relative z-10 min-h-11 shrink-0 rounded-full px-3.5 text-[0.95rem] font-semibold transition-colors duration-300 sm:px-4 md:px-5 md:text-[0.98rem] ${
                   i === index ? "text-ink" : "text-salt-2 hover:text-salt"
                 }`}
               >
@@ -143,7 +156,7 @@ export default function Editions() {
           </div>
         </div>
 
-        <div className="relative h-[56svh] min-h-[380px] md:h-[86svh]">
+        <div className={`relative h-[56svh] min-h-[380px] md:h-[86svh] ${webgl === false ? "hidden" : ""}`}>
           {webgl && (
             <SceneView active={near} className="pointer-events-none absolute inset-0">
               <EditionScene pose={pose} quality={quality} glass={item.id === "cristal" ? "crystal" : "pet"} glow={item.glow} />
