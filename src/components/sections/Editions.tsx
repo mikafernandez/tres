@@ -1,0 +1,156 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import { PerspectiveCamera } from "@react-three/drei";
+import { editions } from "@/content/product";
+import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
+import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
+import Studio from "@/components/three/Studio";
+import Backdrop from "@/components/three/Backdrop";
+
+const SALT: Record<string, string> = { chili: "#e0703a" };
+
+function EditionScene({
+  pose,
+  quality,
+  glass,
+  glow,
+}: {
+  pose: React.RefObject<BottlePose>;
+  quality: "high" | "low";
+  glass: "pet" | "crystal";
+  glow: string;
+}) {
+  return (
+    <>
+      <PerspectiveCamera makeDefault fov={30} position={[0, 0.3, 22]} />
+      <Studio tint={glow} floor={-3.7} />
+      <Backdrop color={glow} strength={0.45} />
+      <group rotation={[0.12, 0, 0]}>
+        <Bottle pose={pose} quality={quality} glass={glass} />
+      </group>
+    </>
+  );
+}
+
+export default function Editions() {
+  const root = useRef<HTMLElement>(null);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const pill = useRef<HTMLSpanElement>(null);
+  const near = useNearViewport(root);
+  const { webgl, quality } = useRuntime();
+  const [index, setIndex] = useState(0);
+  const item = editions.items[index];
+  const pose = useRef<BottlePose>({
+    ...defaultPose(),
+    idle: 0.3,
+    liquid: editions.items[0].liquid,
+    lime: editions.items[0].lime,
+  });
+
+  const select = (i: number, focus = false) => {
+    const next = editions.items[i];
+    const p = pose.current;
+    if (i !== index) p.spin += Math.PI;
+    p.liquid = next.liquid;
+    p.lime = next.lime;
+    p.salt = SALT[next.id] ?? "#fbfaf5";
+    setIndex(i);
+    if (focus) tabs.current[i]?.focus();
+  };
+
+  // slide the pill under the active tab
+  useLayoutEffect(() => {
+    const t = tabs.current[index];
+    const el = pill.current;
+    if (!t || !el) return;
+    el.style.width = `${t.offsetWidth}px`;
+    el.style.transform = `translateX(${t.offsetLeft}px)`;
+  }, [index]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const n = editions.items.length;
+    if (e.key === "ArrowRight") select((index + 1) % n, true);
+    else if (e.key === "ArrowLeft") select((index - 1 + n) % n, true);
+    else if (e.key === "Home") select(0, true);
+    else if (e.key === "End") select(n - 1, true);
+    else return;
+    e.preventDefault();
+  };
+
+  return (
+    <section
+      ref={root}
+      id="sorten"
+      aria-labelledby="sorten-title"
+      className="relative overflow-hidden transition-[background-color] duration-500"
+      style={{ backgroundColor: item.bg }}
+    >
+      <div className="mx-auto grid max-w-[1440px] items-center gap-6 px-5 py-20 md:min-h-svh md:grid-cols-2 md:gap-10 md:px-10 md:py-0">
+        <div className="relative z-30">
+          <h2 id="sorten-title" className="t-display text-[clamp(2.2rem,4.4vw,4.4rem)]">
+            {editions.title}
+          </h2>
+          <p className="t-text mt-5 max-w-[30rem] text-salt-2">{editions.body}</p>
+
+          <div
+            role="tablist"
+            aria-label="Sorten"
+            onKeyDown={onKey}
+            className="relative mt-10 inline-flex flex-wrap rounded-full bg-black/25 p-1"
+          >
+            <span
+              ref={pill}
+              aria-hidden
+              className="absolute top-1 bottom-1 left-0 rounded-full bg-salt transition-[transform,width] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
+            />
+            {editions.items.map((e, i) => (
+              <button
+                key={e.id}
+                ref={(el) => {
+                  tabs.current[i] = el;
+                }}
+                role="tab"
+                id={`tab-${e.id}`}
+                aria-selected={i === index}
+                aria-controls="sorten-panel"
+                tabIndex={i === index ? 0 : -1}
+                onClick={() => select(i)}
+                className={`relative z-10 min-h-11 rounded-full px-4 text-[0.98rem] font-semibold transition-colors duration-300 md:px-5 ${
+                  i === index ? "text-ink" : "text-salt-2 hover:text-salt"
+                }`}
+              >
+                {e.name}
+              </button>
+            ))}
+          </div>
+
+          <div id="sorten-panel" role="tabpanel" aria-labelledby={`tab-${item.id}`} className="mt-10 max-w-[32rem]" aria-live="polite">
+            <p className="t-display text-[clamp(2.6rem,5.6vw,5rem)]" style={{ color: item.glow }}>
+              {item.name}
+            </p>
+            <dl className="mt-6 grid grid-cols-2 gap-x-6 border-t border-white/15 pt-5">
+              <div>
+                <dt className="t-cap text-[0.75rem] text-salt-3">Im Deckel</dt>
+                <dd className="t-head mt-1 text-[1.15rem]">{item.top}</dd>
+              </div>
+              <div>
+                <dt className="t-cap text-[0.75rem] text-salt-3">Im Boden</dt>
+                <dd className="t-head mt-1 text-[1.15rem]">{item.bottom}</dd>
+              </div>
+            </dl>
+            <p className="t-text mt-5 text-salt-2">{item.note}</p>
+          </div>
+        </div>
+
+        <div className="relative h-[56svh] min-h-[380px] md:h-[86svh]">
+          {webgl && (
+            <SceneView active={near} className="pointer-events-none absolute inset-0">
+              <EditionScene pose={pose} quality={quality} glass={item.id === "cristal" ? "crystal" : "pet"} glow={item.glow} />
+            </SceneView>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

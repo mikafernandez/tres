@@ -29,6 +29,7 @@ export type BottlePose = {
   spin: number; // extra rotation around the axis (rad)
   tilt: number; // rotation around z (rad), π = upside down
   saltFlow: number; // 0 … 1 salt falling from the holes
+  fill: number; // 1 = 20 ml, 0 = drunk
   idle: number; // idle spin speed (rad/s)
   liquid: string;
   lime: string;
@@ -43,6 +44,7 @@ export const defaultPose = (): BottlePose => ({
   spin: 0,
   tilt: 0,
   saltFlow: 0,
+  fill: 1,
   idle: 0,
   liquid: "#d1902a",
   lime: "#b9c95c",
@@ -181,6 +183,7 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
     c.spin = damp(c.spin, p.spin, 5, dt);
     c.tilt = damp(c.tilt, p.tilt, 4, dt);
     c.saltFlow = damp(c.saltFlow, p.saltFlow, 3, dt);
+    c.fill = damp(c.fill, p.fill, 2.5, dt);
     idleAngle.current += p.idle * dt;
 
     if (spinner.current) spinner.current.rotation.y = c.spin + idleAngle.current;
@@ -188,7 +191,7 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
 
     const e = c.explode;
     if (cap.current) {
-      cap.current.position.set(c.capOff * 2.1, e * 0.15 + c.capOff * 1.4, 0);
+      cap.current.position.set(c.capOff * 1.6, e * 0.15 + c.capOff * 0.8, 0);
       cap.current.rotation.z = -c.capOff * 0.5;
     }
     if (shell.current) shell.current.position.y = e * 2.0;
@@ -211,7 +214,7 @@ export default function Bottle({ pose, quality = "high", glass = "pet", wordmark
       const top = sp.localToWorld(tmp.b.set(0, MM.mouth * U, 0));
       const len = bottom.distanceTo(top) || 1;
       const axisUp = (top.y - bottom.y) / len;
-      level.constant = lowestInnerY(bottom, top, INNER_R * U) + fillHeight(axisUp) * U;
+      level.constant = lowestInnerY(bottom, top, INNER_R * U) + fillHeight(axisUp) * U * c.fill - (c.fill < 0.02 ? 1 : 0);
     }
 
     const blend = 1 - Math.exp(-4 * dt);

@@ -9,6 +9,7 @@ import { SceneView, useNearViewport, useRuntime } from "@/components/three/runti
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
 import Wordmark3D from "@/components/three/Wordmark3D";
+import Backdrop from "@/components/three/Backdrop";
 import BottleStage from "@/components/BottleStage";
 
 function HeroScene({ pose, quality }: { pose: React.RefObject<BottlePose>; quality: "high" | "low" }) {
@@ -25,6 +26,7 @@ function HeroScene({ pose, quality }: { pose: React.RefObject<BottlePose>; quali
     <>
       <PerspectiveCamera makeDefault fov={30} position={[0, 0.2, 21]} />
       <Studio tint="#ffcf8a" floor={-3.75} />
+      <Backdrop color="#e0a43c" strength={0.42} z={-6} />
       <Wordmark3D text="TRES" width={15} z={-5} y={0.9} opacity={0.9} />
       <group ref={group} rotation={[0.08, 0, 0]}>
         <Bottle pose={pose} quality={quality} />

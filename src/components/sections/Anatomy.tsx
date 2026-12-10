@@ -7,12 +7,14 @@ import { gsap, prefersReducedMotion } from "@/lib/gsap";
 import { SceneView, useNearViewport, useRuntime } from "@/components/three/runtime";
 import Bottle, { defaultPose, type BottlePose } from "@/components/three/Bottle";
 import Studio from "@/components/three/Studio";
+import Backdrop from "@/components/three/Backdrop";
 
 function AnatomyScene({ pose, quality }: { pose: React.RefObject<BottlePose>; quality: "high" | "low" }) {
   return (
     <>
       <PerspectiveCamera makeDefault fov={30} position={[0, 0.6, 31]} />
       <Studio tint="#c8dd4c" shadow={false} />
+      <Backdrop color="#c8dd4c" strength={0.28} />
       {/* tipped towards the viewer so the holes and the salt read from above */}
       <group rotation={[0.22, 0, 0]} position={[0, -0.5, 0]}>
         <Bottle pose={pose} quality={quality} />
