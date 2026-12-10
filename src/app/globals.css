@@ -68,6 +68,16 @@ input {
   caret-color: var(--color-tequila);
 }
 
+/* ---------- age gate ---------- */
+
+/* returning visitors: the inline head script marks <html> before paint */
+html[data-age="ok"] .age-gate {
+  display: none;
+}
+html:not([data-age="ok"]) {
+  overflow: hidden;
+}
+
 /* ---------- type ---------- */
 
 .t-display {

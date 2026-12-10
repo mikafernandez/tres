@@ -17,6 +17,15 @@ export const contact = {
   partnerSubject: "TRES – Gespräch",
 };
 
+export const ageGate = {
+  title: "Bist du mindestens 18 Jahre alt?",
+  body: "TRES ist ein Tequila-Produkt. Die Seite ist für Erwachsene.",
+  yes: "Ja, ich bin 18",
+  no: "Nein",
+  denied: "Dann sehen wir uns später. TRES gibt es erst ab 18.",
+  fine: "Deine Antwort merken wir uns auf diesem Gerät. Bitte genieße verantwortungsvoll.",
+};
+
 export const nav = {
   partner: { label: "Für Partner", href: "#business" },
   cta: { label: "Auf die Liste", href: "#liste" },

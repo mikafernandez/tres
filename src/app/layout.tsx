@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import SmoothScroll from "@/components/SmoothScroll";
 import { RuntimeProvider } from "@/components/three/runtime";
 import Stage3D from "@/components/three/Stage3D";
+import { AgeProvider, ageScript } from "@/components/AgeGate";
 
 /* One family with a width axis carries the whole page:
    expanded for display, normal for text, condensed for captions. */
@@ -41,7 +43,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="de" className={`${archivo.variable} antialiased`} suppressHydrationWarning>
       <body className="min-h-full bg-night text-salt">
+        {/* marks returning visitors before the first paint, so the age gate never flashes */}
+        <Script id="age-check" strategy="beforeInteractive">
+          {ageScript}
+        </Script>
         <RuntimeProvider>
+          <AgeProvider>
           <SmoothScroll />
           <a
             href="#inhalt"
@@ -51,6 +58,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </a>
           {children}
           <Stage3D />
+          </AgeProvider>
         </RuntimeProvider>
       </body>
     </html>

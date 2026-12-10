@@ -33,6 +33,11 @@ export default function SmoothScroll() {
 
     lenis.on("scroll", ScrollTrigger.update);
 
+    // the age gate holds the page still until it is answered
+    const onAge = () => lenis.start();
+    if (document.documentElement.dataset.age !== "ok") lenis.stop();
+    window.addEventListener("tres:age-ok", onAge);
+
     const raf = (time: number) => lenis.raf(time * 1000);
     gsap.ticker.add(raf);
     gsap.ticker.lagSmoothing(0);
@@ -67,6 +72,7 @@ export default function SmoothScroll() {
       window.clearTimeout(late);
       window.removeEventListener("load", refresh);
       document.removeEventListener("click", onClick);
+      window.removeEventListener("tres:age-ok", onAge);
       gsap.ticker.remove(raf);
       lenis.destroy();
     };

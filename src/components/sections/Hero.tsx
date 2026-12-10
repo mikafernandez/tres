@@ -13,6 +13,7 @@ import Studio from "@/components/three/Studio";
 import Backdrop from "@/components/three/Backdrop";
 import WordmarkLetters from "@/components/three/WordmarkLetters";
 import BottleStage from "@/components/BottleStage";
+import { useAgeConfirmed } from "@/components/AgeGate";
 
 /** Values the DOM side animates and the 3D side reads every frame. */
 type Stage = {
@@ -111,6 +112,8 @@ export default function Hero() {
   const [live, setLive] = useState(true);
   const [reduced, setReduced] = useState(false);
   const animated = webgl === true && !reduced;
+  // the intro waits behind the age gate, so the light comes on when the visitor arrives
+  const ageOk = useAgeConfirmed();
 
   // intro: the light comes on with a sweep, the bottle rises and turns, the letters stand up
   useEffect(() => {
@@ -126,7 +129,7 @@ export default function Hero() {
   }, []);
 
   useEffect(() => {
-    if (!animated) return;
+    if (!animated || !ageOk) return;
     const st = stage.current;
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ delay: 0.25, onComplete: () => setLive(false) });
@@ -163,7 +166,7 @@ export default function Hero() {
       ctx.revert();
       resortTriggers();
     };
-  }, [animated]);
+  }, [animated, ageOk]);
 
   // drag to rotate, with inertia; arrows rotate in 15° steps
   useEffect(() => {
