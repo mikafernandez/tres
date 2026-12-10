@@ -91,10 +91,10 @@ export const anatomy = {
   intro: "Zwei Hohlräume, die jede Shot-Flasche schon hat und die bisher leer bleiben: der Raum unter dem Deckel und der eingezogene Boden.",
   parts: [
     {
-      id: "lid",
-      name: "Klappe",
-      body: "Sitzt an einem 0,3 mm dünnen Filmscharnier und schwenkt quer zur Schraubachse. Wer salzt, dreht den Deckel nicht auf.",
-      fact: "135° Schwenk",
+      id: "topfoil",
+      name: "Deckelfolie",
+      body: "Alu-Verbund mit Lasche über den vier Salzlöchern. Sie zieht nach oben ab, nicht um die Schraubachse. Wer salzt, dreht den Deckel nicht auf.",
+      fact: "0 Nm",
     },
     {
       id: "salt",
@@ -111,7 +111,7 @@ export const anatomy = {
     {
       id: "tequila",
       name: "Tequila",
-      body: "20 ml, 38 % vol, in einer ganz normalen 30-mm-Shotflasche. Gleiche Kontur, gleicher Platz im Regal.",
+      body: "20 ml, 38 % vol, in einer klassischen 20-ml-Miniatur mit 27 mm Durchmesser, wie sie in jedem Kassenregal steht.",
       fact: "20 ml",
     },
     {
@@ -122,7 +122,7 @@ export const anatomy = {
     },
     {
       id: "foil",
-      name: "Siegelfolie",
+      name: "Bodenfolie",
       body: "Alu-Verbund mit Lasche, 1 mm hinter dem Standring. Hält im Flugzeug dicht und geht mit zwei Fingern ab.",
       fact: "8–14 N",
     },
@@ -136,11 +136,11 @@ export const ritual = {
   steps: [
     {
       verb: "Salzen.",
-      body: "Klappe hoch, Flasche über Kopf, kurz schütteln. Salz landet auf dem Handrücken, der Shot bleibt zu.",
+      body: "Deckelfolie ab, Flasche über Kopf, kurz schütteln. Salz landet auf dem Handrücken, der Shot bleibt zu.",
     },
     {
       verb: "Trinken.",
-      body: "Klappe zu, Deckel ab, Salz vom Handrücken, dann der Shot. Ins offene Glas rieselt nichts.",
+      body: "Deckel ab, Salz vom Handrücken, dann der Shot. Die Salzlöcher zeigen nach oben, ins offene Glas rieselt nichts.",
     },
     {
       verb: "Limette.",
@@ -161,7 +161,7 @@ export const editions = {
       title: "Mexican Original",
       top: "Speisesalz",
       bottom: "Limettensaft",
-      note: "Das Original. Auf diese Sorte sind alle Zahlen gerechnet.",
+      note: "Das Original, mit Strohhut. Auf diese Sorte sind alle Zahlen gerechnet.",
       liquid: "#e3d6a4",
       lime: "#b9c95c",
       bg: "#1a2318",
@@ -194,7 +194,7 @@ export const editions = {
       name: "Cristal",
       top: "Speisesalz",
       bottom: "Limettensaft",
-      note: "Die Glasflasche. Gesiegelt mit Siegellack statt Folie.",
+      note: "Die Glasflasche. Am Boden mit Siegellack statt Folie verschlossen.",
       liquid: "#f1ecd8",
       lime: "#b9d24a",
       bg: "#101a20",
@@ -208,27 +208,27 @@ export const editions = {
 export const business = {
   title: "Gebaut für die Linie, die es schon gibt.",
   statements: [
-    { big: "+1,3 g", rest: "Polypropylen und eine Siegelfolie. Mehr Material kommt nicht dazu." },
+    { big: "+1,3 g", rest: "Polypropylen und zwei Siegelfolien. Mehr Material kommt nicht dazu." },
     { big: "Gleiche Linie.", rest: "Die Abfülllinie füllt weiter nur Tequila und schraubt zu. Salz und Saft kommen schon befüllt an." },
-    { big: "30 mm", rest: "Außendurchmesser wie jede Shotflasche. Gleiche Kartonage, gleicher Regalplatz." },
+    { big: "27 mm", rest: "Außendurchmesser einer klassischen 20-ml-Miniatur. Gleiche Kartonage, gleicher Regalplatz." },
     { big: "B65D 51/28", rest: "Zum Patent angemeldet am 30. September 2026." },
   ],
-  how: "Salz und Saft kommen schon befüllt an: Der Verschlusshersteller füllt das Salz ein und verschweißt die Trennwand, der Flaschenhersteller füllt den Saft ein und siegelt.",
+  how: "Salz und Saft kommen schon befüllt an: Der Verschlusshersteller füllt das Salz ein, verschweißt die Trennwand und siegelt die Deckelfolie, der Flaschenhersteller füllt den Saft ein und siegelt.",
   cta: "Mit uns reden",
   ctaSub: "Für Spirituosenmarken, Abfüller, Bars, Festivals und Investoren.",
   details: "Alle Daten und das Schutzrecht",
 };
 
 export const specs = [
-  { k: "Spirituose", v: "20 ml", sub: "38 % vol, Innenraum 26 ml" },
+  { k: "Spirituose", v: "20 ml", sub: "38 % vol, Innenraum 24,4 ml" },
   { k: "Speisesalz", v: "1,5 g", sub: "Korn 0,2 bis 0,4 mm" },
-  { k: "Limettensaft", v: "5,0 ml", sub: "in 5,4 ml Bodenkammer" },
-  { k: "Außendurchmesser", v: "30 mm", sub: "Standring wie Serie" },
-  { k: "Höhe mit Verschluss", v: "71,5 mm", sub: "55 plus 16,5 mm" },
+  { k: "Limettensaft", v: "5,0 ml", sub: "in 5,6 ml Bodenkammer" },
+  { k: "Außendurchmesser", v: "27 mm", sub: "klassische 20-ml-Miniatur" },
+  { k: "Höhe mit Verschluss", v: "96 mm", sub: "84 plus 12 mm, Hals 12 mm" },
   { k: "Behälter", v: "PET 0,4 mm", sub: "streckgeblasen, Boden 0,8 bis 1,2 mm" },
-  { k: "Schraubverschluss", v: "PP", sub: "Spritzguss, Stirnwand 1,0 mm" },
-  { k: "Siegelfolie", v: "62 µm", sub: "PET 12 / Alu 20 / Copolyester 30 µm" },
-  { k: "Losbrechmoment Verschluss", v: "1,4 Nm", sub: "Öffnungskraft der Klappe erzeugt 0 Nm um die Achse" },
+  { k: "Schraubverschluss", v: "PP, Ø 19 mm", sub: "Spritzguss, gerändelt, Stirnwand 1,0 mm" },
+  { k: "Siegelfolien", v: "62 µm", sub: "Deckel und Boden, PET 12 / Alu 20 / Copolyester 30 µm" },
+  { k: "Losbrechmoment Verschluss", v: "1,4 Nm", sub: "Die Deckelfolie zieht nach oben ab: 0 Nm um die Achse" },
   { k: "Nahtfestigkeit Folie", v: "10 N / 15 mm", sub: "Abziehkraft von Hand 8 bis 14 N" },
 ];
 
@@ -249,11 +249,11 @@ export const faq = {
   items: [
     {
       q: "Wird das Salz nicht feucht?",
-      a: "Nein. Salz zieht Feuchtigkeit an und würde neben Flüssigkeit verklumpen. Deshalb liegen eine verschweißte Trennwand und eine Dichtlippe zwischen Salz und Tequila, und die geschlossene Klappe hält die Kammer nach außen dicht.",
+      a: "Nein. Salz zieht Feuchtigkeit an und würde neben Flüssigkeit verklumpen. Deshalb liegen eine verschweißte Trennwand und eine Dichtlippe zwischen Salz und Tequila, und bis zum Salzen hält die Deckelfolie die Kammer nach außen dicht.",
     },
     {
       q: "Dreht sich der Deckel beim Salzen auf?",
-      a: "Nein. Die Klappe schwenkt quer zur Schraubachse, ihre Öffnungskraft erzeugt kein Drehmoment um die Achse. Umgekehrt öffnet das Abschrauben die Salzkammer nicht.",
+      a: "Nein. Die Deckelfolie zieht nach oben ab und erzeugt kein Drehmoment um die Schraubachse. Umgekehrt öffnet das Abschrauben die Salzkammer nicht.",
     },
     {
       q: "Hält die Folie im Flugzeug?",

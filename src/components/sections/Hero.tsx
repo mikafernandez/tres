@@ -93,13 +93,13 @@ function HeroScene({
     // squarer screens: the bottle moves further right so the headline keeps clear of it
     const aspect = size.width / size.height;
     const tx = wide ? viewW * THREE.MathUtils.lerp(0.3, 0.22, THREE.MathUtils.clamp((aspect - 1.05) / 0.5, 0, 1)) : 0;
-    const ty = wide ? -0.25 : 2.5;
+    const ty = wide ? -0.35 : 2.5; // the hat adds height on top: centre the whole figure, not the glass
 
 
     // phones: the word stands above the bottle in the opener, so the bottle never hides it
     const landY = (wide ? 0.55 : -0.9) * (1 - t) + ty * t;
     // the miniature with its hat is taller than it is wide: sized so hat and base clear the nav and the claim
-    const sc = THREE.MathUtils.lerp(wide ? 0.74 : 0.52, wide ? 0.82 : 0.46, t);
+    const sc = THREE.MathUtils.lerp(wide ? 0.72 : 0.52, wide ? 0.66 : 0.46, t);
     if (rig.current) {
       rig.current.position.set(tx * t, THREE.MathUtils.lerp(11, landY, s.drop), 0);
       rig.current.scale.setScalar(sc);
